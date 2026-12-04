@@ -1,0 +1,145 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { minuteLabel, parseDay } from '@diya/core';
+
+import { Diya } from '@/components/diya';
+import { Backdrop, Button, Card, T } from '@/components/ui';
+import { img, moodImg } from '@/lib/assets';
+import { useToday } from '@/lib/derived';
+import { emergencyLeft, native } from '@/lib/lock';
+import { useStore } from '@/lib/store';
+import { C, F, MAX_W } from '@/theme';
+
+/**
+ * Opened by the native lock service when a locked app is launched.
+ *  - reason=night   → "Instagram is resting. Light your diya to unlock."
+ *  - reason=morning → "A note from last night's you" → "I'm on it" unlocks.
+ */
+export default function Gate() {
+  const insets = useSafeAreaInsets();
+  const { reason = 'night', app } = useLocalSearchParams<{ reason?: 'night' | 'morning'; app?: string }>();
+  const apps = useStore((s) => s.lock.apps);
+  const useEmergency = useStore((s) => s.useEmergency);
+  const ackMorning = useStore((s) => s.ackMorning);
+  const t = useToday();
+  const label = apps.find((a) => a.package === app)?.label ?? 'This app';
+  const left = emergencyLeft();
+
+  const leaveTo = () => {
+    if (app && native?.openApp(app)) return;
+    router.dismissTo('/');
+  };
+
+  if (reason === 'morning') {
+    const note = t.lastEntry;
+    return (
+      <View style={styles.root}>
+        <Backdrop />
+        <View style={[styles.wrap, { paddingTop: insets.top + 30, paddingBottom: insets.bottom + 20 }]}>
+          <Animated.View entering={FadeInDown.duration(500)}>
+            <T v="label" style={{ color: C.flame }}>
+              Good morning
+            </T>
+            <T v="display" style={{ marginTop: 6 }}>
+              A note from{'\n'}
+              <T v="display" style={{ fontFamily: F.displayItalic, color: C.flame }}>
+                last night’s you
+              </T>
+            </T>
+          </Animated.View>
+
+          {note ? (
+            <Animated.View entering={FadeInDown.delay(150).duration(500)}>
+              <Card style={styles.note}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Diya source={moodImg[note.mood]} size={36} lit={false} />
+                  <T v="caption">{parseDay(note.day).toLocaleDateString(undefined, { weekday: 'long' })} night</T>
+                </View>
+                <T v="serif" style={{ marginTop: 10 }}>
+                  “{note.text}”
+                </T>
+              </Card>
+            </Animated.View>
+          ) : null}
+
+          <Animated.View entering={FadeInDown.delay(300).duration(500)} style={{ marginTop: 18 }}>
+            <T v="label" style={{ marginBottom: 10 }}>
+              Your top {t.plan.length} today
+            </T>
+            {t.plan.map((x, i) => (
+              <View key={x.id} style={styles.task}>
+                <T style={styles.taskNum}>{i + 1}</T>
+                <View style={{ flex: 1 }}>
+                  <T style={styles.taskTitle}>{x.title}</T>
+                  <T v="caption" style={{ fontSize: 12.5 }}>
+                    {minuteLabel(x.startMinute)} – {minuteLabel(x.startMinute + x.durationMin)}
+                  </T>
+                </View>
+                {x.done ? <Ionicons name="checkmark-circle" size={20} color={C.success} /> : null}
+              </View>
+            ))}
+          </Animated.View>
+
+          <View style={{ flex: 1 }} />
+          <Button
+            title="I’m on it"
+            icon={<Ionicons name="sunny" size={19} color="#2A1606" />}
+            onPress={() => {
+              ackMorning();
+              setTimeout(leaveTo, 150);
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.root}>
+      <Backdrop />
+      <View style={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 20 }]}>
+        <View style={{ alignItems: 'center' }}>
+          <Diya source={img.unlit} size={190} lit={false} />
+          <T v="label" style={{ color: C.flame, marginTop: 18 }}>
+            Diya Lock · after {minuteLabel(useStore.getState().lock.nightMinute)}
+          </T>
+          <T v="title" style={{ textAlign: 'center', marginTop: 8 }}>
+            {label} is resting 🌙
+          </T>
+          <T v="body" style={{ textAlign: 'center', color: C.muted, marginTop: 8, maxWidth: 320 }}>
+            Light your diya first: one line about today, a quick review, and tomorrow’s top 3. About 60 seconds.
+          </T>
+        </View>
+        <View style={{ flex: 1 }} />
+        <View style={{ gap: 12 }}>
+          <Button
+            title="Light my diya"
+            icon={<Ionicons name="flame" size={19} color="#2A1606" />}
+            onPress={() => router.replace({ pathname: '/ritual', params: app ? { app } : {} })}
+          />
+          <Button
+            kind="ghost"
+            title={left ? `Emergency: 15 min (${left} left this week)` : 'No emergency unlocks left this week'}
+            disabled={!left}
+            onPress={() => {
+              useEmergency();
+              setTimeout(leaveTo, 150);
+            }}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.night },
+  wrap: { flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center', paddingHorizontal: 22 },
+  note: { marginTop: 22, padding: 18 },
+  task: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
+  taskNum: { fontFamily: F.display, fontSize: 22, color: C.flame, width: 22 },
+  taskTitle: { fontFamily: F.semibold, fontSize: 16, color: C.text },
+});

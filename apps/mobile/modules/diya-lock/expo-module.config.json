@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["DiyaLockModule"]
+  },
+  "android": {
+    "modules": ["app.diya.lock.DiyaLockModule"]
+  }
+}

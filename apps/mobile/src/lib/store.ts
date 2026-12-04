@@ -1,0 +1,294 @@
+import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import {
+  addDays,
+  dayKey,
+  EMERGENCY_MINUTES,
+  ritualDay,
+  type DayKey,
+  type Entry,
+  type EntryTag,
+  type Mood,
+  type Pair,
+  type Task,
+} from '@diya/core';
+
+import { api } from './api';
+
+/**
+ * Local-first app state. Diary text and plans live only on this device.
+ * (Before store release: move entries/tasks into encrypted SQLite, see docs/ARCHITECTURE.md.)
+ */
+
+export interface Reminder {
+  hour: number;
+  minute: number;
+}
+
+export interface LockedApp {
+  package: string;
+  label: string;
+  icon?: string;
+}
+
+export interface LockSettings {
+  enabled: boolean;
+  apps: LockedApp[];
+  nightMinute: number;
+  dayStartMinute: number;
+  morningGate: boolean;
+}
+
+export interface PlanInput {
+  title: string;
+  startMinute: number;
+  durationMin: number;
+  carriedFrom?: DayKey;
+}
+
+interface State {
+  name: string;
+  onboarded: boolean;
+  appLock: boolean; // biometric lock of Diya itself
+  reminder: Reminder | null;
+  taskAlerts: boolean;
+  entries: Entry[];
+  tasks: Task[];
+  ritualDays: DayKey[];
+  morningAck: DayKey | null;
+  lock: LockSettings;
+  emergencyUses: number[]; // timestamps
+  bypassUntil: number;
+  // optional accountability buddy (off the main path)
+  pair: Pair | null;
+  inviteCode: string | null;
+  demo: boolean;
+
+  finishOnboarding: (name: string) => void;
+  setName: (name: string) => void;
+  setAppLock: (on: boolean) => void;
+  setReminder: (r: Reminder | null) => void;
+  setTaskAlerts: (on: boolean) => void;
+  addEntry: (input: { text: string; mood: Mood; tags: EntryTag[]; day?: DayKey }) => Entry;
+  deleteEntry: (id: string) => void;
+  toggleTask: (id: string) => void;
+  /** Finish tonight's ritual: reflection + today's review + tomorrow's plan. */
+  completeRitual: (p: { text: string; mood: Mood; tags: EntryTag[]; plan: PlanInput[] }) => void;
+  ackMorning: () => void;
+  savePlan: (day: DayKey, plan: PlanInput[]) => void;
+  setLock: (patch: Partial<LockSettings>) => void;
+  useEmergency: (minutes?: number) => void;
+  // buddy
+  setPair: (p: Pair | null) => void;
+  setInviteCode: (c: string | null) => void;
+  friendLitToday: () => void;
+  useRefill: (day: DayKey) => void;
+  startDemo: () => void;
+  loadSample: () => void;
+  reset: () => void;
+}
+
+export const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+const initial = {
+  name: '',
+  onboarded: false,
+  appLock: false,
+  reminder: { hour: 21, minute: 45 } as Reminder | null,
+  taskAlerts: true,
+  entries: [] as Entry[],
+  tasks: [] as Task[],
+  ritualDays: [] as DayKey[],
+  morningAck: null as DayKey | null,
+  lock: { enabled: false, apps: [], nightMinute: 22 * 60, dayStartMinute: 4 * 60, morningGate: true } as LockSettings,
+  emergencyUses: [] as number[],
+  bypassUntil: 0,
+  pair: null as Pair | null,
+  inviteCode: null as string | null,
+  demo: false,
+};
+
+export const useStore = create<State>()(
+  persist(
+    (set, get) => ({
+      ...initial,
+      finishOnboarding: (name) => set({ name: name.trim() || 'Friend', onboarded: true }),
+      setName: (name) => set({ name }),
+      setAppLock: (appLock) => set({ appLock }),
+      setReminder: (reminder) => set({ reminder }),
+      setTaskAlerts: (taskAlerts) => set({ taskAlerts }),
+
+      addEntry: ({ text, mood, tags, day }) => {
+        const now = Date.now();
+        const e: Entry = { id: uid(), day: day ?? dayKey(), text: text.trim(), mood, tags, createdAt: now, updatedAt: now };
+        set({ entries: [e, ...get().entries] });
+        api.markLit(e.day, mood).catch(() => {});
+        return e;
+      },
+      deleteEntry: (id) => set({ entries: get().entries.filter((e) => e.id !== id) }),
+
+      toggleTask: (id) =>
+        set({
+          tasks: get().tasks.map((t) => (t.id === id ? { ...t, done: !t.done, doneAt: !t.done ? Date.now() : undefined } : t)),
+        }),
+
+      completeRitual: ({ text, mood, tags, plan }) => {
+        const s = get();
+        const rd = ritualDay(new Date(), s.lock.dayStartMinute);
+        const tomorrow = addDays(rd, 1);
+        const now = Date.now();
+        const entry: Entry = { id: uid(), day: rd, text: text.trim(), mood, tags, createdAt: now, updatedAt: now };
+        const newTasks: Task[] = plan
+          .filter((p) => p.title.trim())
+          .map((p) => ({
+            id: uid(),
+            day: tomorrow,
+            title: p.title.trim(),
+            startMinute: p.startMinute,
+            durationMin: p.durationMin,
+            done: false,
+            carriedFrom: p.carriedFrom,
+            createdAt: now,
+          }));
+        set({
+          entries: [entry, ...s.entries],
+          tasks: [...s.tasks.filter((t) => t.day !== tomorrow), ...newTasks],
+          ritualDays: s.ritualDays.includes(rd) ? s.ritualDays : [...s.ritualDays, rd],
+        });
+        api.markLit(rd, mood).catch(() => {});
+      },
+
+      savePlan: (day, plan) => {
+        const now = Date.now();
+        const old = get().tasks.filter((t) => t.day === day);
+        const next: Task[] = plan
+          .filter((p) => p.title.trim())
+          .map((p) => {
+            const prev = old.find((o) => o.title === p.title.trim());
+            return {
+              id: prev?.id ?? uid(),
+              day,
+              title: p.title.trim(),
+              startMinute: p.startMinute,
+              durationMin: p.durationMin,
+              done: prev?.done ?? false,
+              doneAt: prev?.doneAt,
+              carriedFrom: p.carriedFrom ?? prev?.carriedFrom,
+              createdAt: prev?.createdAt ?? now,
+            };
+          });
+        set({ tasks: [...get().tasks.filter((t) => t.day !== day), ...next] });
+      },
+
+      ackMorning: () => set({ morningAck: ritualDay(new Date(), get().lock.dayStartMinute) }),
+
+      setLock: (patch) => set({ lock: { ...get().lock, ...patch } }),
+
+      useEmergency: (minutes = EMERGENCY_MINUTES) => {
+        const now = Date.now();
+        set({ emergencyUses: [...get().emergencyUses.filter((t) => now - t < 7 * 86400000), now], bypassUntil: now + minutes * 60000 });
+      },
+
+      setPair: (pair) => set({ pair }),
+      setInviteCode: (inviteCode) => set({ inviteCode }),
+      friendLitToday: () => {
+        const p = get().pair;
+        if (!p) return;
+        const t = dayKey();
+        if (p.friend.litDays.includes(t)) return;
+        set({ pair: { ...p, friend: { ...p.friend, litDays: [...p.friend.litDays, t] } } });
+      },
+      useRefill: (day) => {
+        const p = get().pair;
+        if (p) set({ pair: { ...p, refills: [...p.refills, day] } });
+      },
+      startDemo: () => {
+        const t = dayKey();
+        const friendDays = Array.from({ length: 12 }, (_, i) => addDays(t, -(i + 1)));
+        set({ demo: true, pair: { id: 'demo', friend: { id: 'neha', name: 'Neha', litDays: friendDays }, refills: [], createdAt: Date.now() } });
+      },
+
+      /** Sample week so every screen can be explored on day one. */
+      loadSample: () => {
+        const t = ritualDay(new Date(), get().lock.dayStartMinute);
+        const lines = [
+          'Client call went better than I feared. Stayed calm.',
+          'Skipped the walk again. Tomorrow, first thing.',
+          'Finished the proposal draft. Proud of this one.',
+          'Chai with Mom on the terrace. Simple and perfect.',
+          'Too much scrolling tonight. Locked in for tomorrow.',
+          'Gym + deep work. Best day this week.',
+        ];
+        const moods: Mood[] = [4, 2, 5, 4, 3, 5];
+        const plans = [
+          ['Morning walk', 420, 30],
+          ['Proposal: final review', 600, 90],
+          ['Call Mom', 1200, 30],
+        ] as const;
+        const entries: Entry[] = [];
+        const tasks: Task[] = [];
+        const ritualDays: DayKey[] = [];
+        for (let i = 1; i <= 6; i++) {
+          const day = addDays(t, -i);
+          const ts = Date.now() - i * 86400000;
+          entries.push({ id: uid(), day, text: lines[i - 1], mood: moods[i - 1], tags: [], createdAt: ts, updatedAt: ts });
+          ritualDays.push(day);
+          plans.forEach(([title, start, dur], k) => {
+            const done = (i + k) % 3 !== 0;
+            const d = new Date(ts);
+            d.setHours(Math.floor(start / 60), (start % 60) + dur - (k === 1 && i % 2 ? -40 : 10), 0, 0);
+            tasks.push({ id: uid(), day, title, startMinute: start, durationMin: dur, done, doneAt: done ? d.getTime() : undefined, createdAt: ts });
+          });
+        }
+        // today's plan (made "last night")
+        ritualDays.push(addDays(t, -1));
+        tasks.push(
+          { id: uid(), day: t, title: 'Morning walk', startMinute: 420, durationMin: 30, done: true, doneAt: Date.now(), createdAt: Date.now() },
+          { id: uid(), day: t, title: 'Send the proposal to client', startMinute: 600, durationMin: 90, done: false, createdAt: Date.now() },
+          { id: uid(), day: t, title: 'Call Mom', startMinute: 1200, durationMin: 30, done: false, createdAt: Date.now() },
+        );
+        const s = get();
+        set({
+          entries: [...s.entries, ...entries],
+          tasks: [...s.tasks.filter((x) => x.day !== t), ...tasks],
+          ritualDays: [...new Set([...s.ritualDays, ...ritualDays])],
+          demo: true,
+        });
+      },
+      reset: () => set({ ...initial }),
+    }),
+    {
+      name: 'diya-store-v2',
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo }) => ({
+        name,
+        onboarded,
+        appLock,
+        reminder,
+        taskAlerts,
+        entries,
+        tasks,
+        ritualDays,
+        morningAck,
+        lock,
+        emergencyUses,
+        bypassUntil,
+        pair,
+        inviteCode,
+        demo,
+      }),
+    },
+  ),
+);
+
+export function useHydrated() {
+  const [h, setH] = useState(useStore.persist.hasHydrated());
+  useEffect(() => {
+    const un = useStore.persist.onFinishHydration(() => setH(true));
+    setH(useStore.persist.hasHydrated());
+    return un;
+  }, []);
+  return h;
+}

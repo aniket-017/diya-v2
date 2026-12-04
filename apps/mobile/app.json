@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "Diya",
+    "slug": "diya",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "diya",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#110E24",
+    "ios": {
+      "bundleIdentifier": "app.diya.diary",
+      "supportsTablet": false,
+      "associatedDomains": ["applinks:diya.app"],
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Diya uses Face ID to keep your diary private."
+      }
+    },
+    "android": {
+      "package": "app.diya.diary",
+      "adaptiveIcon": {
+        "backgroundColor": "#110E24",
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "monochromeImage": "./assets/images/adaptive-mono.png"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "diya.app", "pathPrefix": "/i/" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      ["expo-local-authentication", { "faceIDPermission": "Diya uses Face ID to keep your diary private." }],
+      ["expo-notifications", { "color": "#FFB22C" }],
+      ["expo-sqlite", { "useSQLCipher": true }],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#110E24",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 180
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

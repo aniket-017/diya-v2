@@ -1,0 +1,19 @@
+project_id = "diya"
+
+[auth]
+enabled = true
+site_url = "https://diya.app"
+# No sign-up wall: users start anonymous, then link phone / Google / Apple.
+enable_anonymous_sign_ins = true
+
+[auth.sms]
+enable_signup = true
+
+[functions.invite-create]
+verify_jwt = true
+
+[functions.invite-accept]
+verify_jwt = true
+
+[functions.nudge]
+verify_jwt = true
