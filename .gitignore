@@ -8,3 +8,4 @@ dist/
 ios/
 android/
 .DS_Store
+apps/server/dist/

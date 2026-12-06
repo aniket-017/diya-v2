@@ -302,12 +302,7 @@ export function useHydrated() {
   useEffect(() => {
     const un = useStore.persist.onFinishHydration(() => setH(true));
     setH(useStore.persist.hasHydrated());
-    // If AsyncStorage never resolves (version mismatch / Expo Go), don't block forever.
-    const t = setTimeout(() => setH(true), 2500);
-    return () => {
-      un();
-      clearTimeout(t);
-    };
+    return un;
   }, []);
   return h;
 }

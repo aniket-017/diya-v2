@@ -7,7 +7,7 @@ Each morning you get **a note from last night's you** before your first scroll.
 - `apps/mobile`: the Android + iOS app (Expo)
 - `apps/web`: website (landing + invite links) (Next.js)
 - `packages/core`: shared streak logic, types, brand colours
-- `supabase`: database, security rules, server functions
+- `apps/server`: **Diya API (Node 22 + Fastify + PostgreSQL)**: accounts, buddy pairing, nudges, AI proxy
 - `docs/ARCHITECTURE.md`: how it all fits together
 
 ## Run the app on your phone (5 minutes)
@@ -65,25 +65,47 @@ Switch it on in **Me → AI assist**. Features:
 - **Lau replies** after each ritual, and asks one question that becomes tomorrow night's prompt (offline: a kind built-in reply)
 - **CEO coach** insight on the Week tab
 
-The Gemini key lives **only on the server** (Supabase edge function `ai`), never in the app:
-```bash
-npx supabase secrets set GEMINI_API_KEY=your-key            # from aistudio.google.com
-npx supabase secrets set GEMINI_MODEL=gemini-3.8-flash      # optional
-npx supabase functions deploy ai
-```
+The Gemini key lives **only on your server** (`GEMINI_API_KEY` in the server's `.env`), never in the app.
 Text sent to AI is processed and discarded: it's never stored and never used for training. There's a limit of 80 AI calls per user per day.
 
-## Turn on the backend (pairing + AI)
+## Run the server (your own Node backend)
 
-1. Create a free project at [supabase.com](https://supabase.com) and enable **Anonymous sign-ins** (Auth → Providers).
-2. Install the CLI and push the schema + functions:
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <your-project-ref>
-   npx supabase db push
-   npx supabase functions deploy invite-create invite-accept nudge ai
-   ```
-3. Copy `apps/mobile/.env.example` to `apps/mobile/.env` and fill in your project URL + anon key.
+**Local development**
+```bash
+# 1. Postgres (Docker is easiest)
+docker run -d --name diya-pg -e POSTGRES_USER=diya -e POSTGRES_PASSWORD=diya -e POSTGRES_DB=diya -p 5432:5432 postgres:17-alpine
+# 2. Config
+cp apps/server/.env.example apps/server/.env      # set JWT_SECRET (and GEMINI_API_KEY for AI)
+# 3. Run (migrations apply automatically on start)
+npm run server                                     # http://localhost:8080/health
+```
+No Docker? `npx tsx apps/server/test/dev-memory-server.ts` runs the real API on an in-memory Postgres (data resets on restart, fake AI).
+
+Point the app at it with `apps/mobile/.env` → `EXPO_PUBLIC_API_URL=http://<your-laptop-IP>:8080` (your phone can't reach "localhost").
+
+**Production (any Linux server / VPS)**
+```bash
+git clone <your repo> diya && cd diya
+cp apps/server/.env.example .env      # set JWT_SECRET, POSTGRES_PASSWORD, GEMINI_API_KEY, CORS_ORIGINS
+docker compose up -d --build          # Postgres 17 + API on port 8080
+```
+Put HTTPS in front (Caddy is simplest: `api.diya.app { reverse_proxy localhost:8080 }`), then build the app with `EXPO_PUBLIC_API_URL=https://api.diya.app`.
+
+Also works on Railway / Render / Fly.io: deploy `apps/server/Dockerfile` (build context = repo root), add a managed Postgres, set the same env vars (`DB_SSL=true` for most managed databases).
+
+**API overview** (all under `/v1`, JSON, `Authorization: Bearer <token>`)
+| Method | Path | What |
+|---|---|---|
+| POST | `/auth/anonymous` | create account (no sign-up wall) → token |
+| POST | `/auth/refresh` | new token |
+| GET / PATCH / DELETE | `/me` | profile, rename, delete account + data |
+| PUT | `/lit-days/:day` | "I lit my diya on this day" (+ mood). The only diary data on the server |
+| GET / DELETE | `/pair` | buddy status / leave |
+| POST | `/invites`, `/invites/accept` | DIYA-XXXX invite codes |
+| POST | `/pair/nudge`, `/pair/refill` | nudge (2/day), oil refill (1/week) |
+| POST | `/push-tokens` | Expo push token |
+| POST | `/ai` | AI assist: `plan`, `tidy`, `reply`, `week` |
+| GET | `/health` | liveness |
 
 ## Build for the stores
 
@@ -97,5 +119,5 @@ npx eas-cli@latest build --platform ios       # needs an Apple Developer account
 
 ```bash
 npm run typecheck
-node --experimental-strip-types packages/core/src/streak.test.ts
+npm test          # core logic + 13 API tests on a real (in-memory) Postgres
 ```

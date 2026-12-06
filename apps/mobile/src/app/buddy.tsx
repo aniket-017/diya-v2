@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable } from 'react-native';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { addDays, parseDay } from '@diya/core';
 
@@ -20,6 +20,18 @@ export default function Buddy() {
   const useRefill = useStore((s) => s.useRefill);
   const friendLitToday = useStore((s) => s.friendLitToday);
   const [nudged, setNudged] = useState(false);
+  const setPair = useStore((s) => s.setPair);
+
+  // Pull the latest buddy status from the server (offline/demo: keep local)
+  useEffect(() => {
+    if (!api.enabled() || demo) return;
+    api
+      .fetchPair()
+      .then((p) =>
+        setPair(p ? { id: p.id, friend: { id: p.friend.id, name: p.friend.name, litDays: p.friendDays }, refills: p.refills, createdAt: Date.now() } : null),
+      )
+      .catch(() => {});
+  }, [demo, setPair]);
 
   if (!pair) {
     return (
@@ -132,7 +144,10 @@ export default function Buddy() {
                 : 'Saved for a rainy day. You get 1 each week.'}
           </T>
         </View>
-        {t.refill.ok ? <Button kind="soft" title="Use" onPress={() => useRefill(t.refill.day)} style={{ width: 90 }} /> : null}
+        {t.refill.ok ? <Button kind="soft" title="Use" onPress={() => {
+              useRefill(t.refill.day);
+              api.useRefill(pair.id, t.refill.day).catch(() => {});
+            }} style={{ width: 90 }} /> : null}
       </Card>
 
       <T v="caption" style={{ textAlign: 'center', marginTop: 22 }}>

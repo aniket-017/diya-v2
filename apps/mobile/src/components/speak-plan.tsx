@@ -30,7 +30,7 @@ export function SpeakPlan({ onTasks, dayStart = 9 * 60 }: { onTasks: (t: ParsedT
       return;
     }
     haptic.success();
-    setNote(`${r.tasks.length} tasks added${r.ai ? ' with AI ✨' : ''}. Check the times below.`);
+    setNote(`${r.tasks.length} ${r.tasks.length === 1 ? 'task' : 'tasks'} added${r.ai ? ' with AI ✨' : ''}. Check the times below.`);
     onTasks(r.tasks, r.ai);
     setText('');
   };

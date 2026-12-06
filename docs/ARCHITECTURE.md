@@ -8,12 +8,10 @@
 diya/
 ├─ apps/
 │  ├─ mobile/      Expo SDK 58 (React Native 0.88): Android + iOS (+ web preview)
-│  └─ web/         Next.js 16: landing page, invite links (/i/CODE), later the web app
+│  ├─ web/         Next.js 16: landing page, invite links (/i/CODE), later the web app
+│  └─ server/      Node 22 + Fastify 5 + PostgreSQL: the Diya API (self-hosted, Docker)
 ├─ packages/
 │  └─ core/        Shared TypeScript: types, streak rules, dates, brand tokens (tested)
-├─ supabase/
-│  ├─ migrations/  Postgres schema + Row Level Security + RPCs
-│  └─ functions/   Edge functions: invite-create, invite-accept, nudge
 └─ docs/
 ```
 
@@ -24,31 +22,33 @@ diya/
 | Mobile | **Expo + React Native + Expo Router** | One TypeScript codebase → Android, iOS (and web). File-based routing. EAS builds both stores without needing a Mac. OTA updates for quick fixes. |
 | Web | **Next.js** | SEO landing page, fast invite pages, and room to grow into a web diary later. Shares `@diya/core` with the app. |
 | Shared logic | **`@diya/core`** | Streak rules live in ONE place, used by the app, the website and (later) server checks. Unit-tested. |
-| Backend | **Supabase** (Postgres, Auth, Edge Functions, Realtime) | Managed Postgres with Row Level Security = privacy enforced in the database. Anonymous auth for no-sign-up onboarding. Realtime makes the friend's diya light up live. Generous free tier. |
-| Push | **Expo Push** (via edge functions) | One API for Android (FCM) and iOS (APNs). |
+| Backend | **Own Node server**: Fastify 5, PostgreSQL 17, `jose` JWT, `zod` validation, rate limits, Helmet | Fully yours, host anywhere with Docker. Plain SQL migrations. Tested against real Postgres (in-memory PGlite) on every run. |
+| Push | **Expo Push** (sent by the server) | One API for Android (FCM) and iOS (APNs). |
 | State | **Zustand** + AsyncStorage persist | Tiny, fast, offline-first. |
 | Animation | **Reanimated 4** | 60 fps on the UI thread; the flame "breathes". |
 
 ## The privacy model (our promise)
 
 ```
- PHONE (yours)                                SERVER (Supabase)
+ PHONE (yours)                                DIYA SERVER (Node + Postgres)
  ─────────────────────────────                ─────────────────────────────
  Diary text, moods, tags  ── never sent ──✗   ·
  "I lit my diya on 2026-12-05 (mood 4)"  ───▶ lit_days(user_id, day, mood)
-                                              RLS: only you + your jodi can read
- Friend's lit days   ◀─── my_pair() RPC ───── pair_members, profiles(name)
+                                              only you + your buddy can read (checked in every route)
+ Friend's lit days   ◀─── GET /v1/pair ─────── pair_members, users(name)
 ```
 
 - The **server never stores diary text**. It only stores which day each person lit their diya (+ optional mood).
-- **Row Level Security:** you can read only your own rows and your paired friend's rows.
-- `pairs`, `invites` and `nudges` are written only by edge functions (service role) with checks.
+- **Access control in the API:** every route works only on the caller's own rows (JWT `sub`) or their buddy's lit days.
+- **Auth:** anonymous account on first use → long-lived JWT (HS256) kept in the phone's Keychain/Keystore (`expo-secure-store`). Phone / Google / Apple linking can be added on the same user id.
+- **Abuse limits:** 120 req/min per IP, 10/min for sign-up and invite-accept, 20/min + 80/day for AI, 2 nudges/day.
+- **Delete account** (`DELETE /v1/me`) removes everything server-side (store requirement).
 
 ## Data model
 
 | Table | Purpose |
 |---|---|
-| `profiles(id, name)` | Display name your friend sees |
+| `users(id, name)` | Account + display name your buddy sees |
 | `pairs(id)` + `pair_members(pair_id, user_id unique)` | One jodi per user in v1 (drop the unique for groups later) |
 | `invites(code, inviter, expires_at, used_by)` | `DIYA-XXXX` codes, valid for 14 days |
 | `lit_days(user_id, day, mood)` | The only streak data. Realtime-enabled |
@@ -58,10 +58,10 @@ diya/
 ## Key flows
 
 1. **First open:** onboarding → name → first entry. No account needed. The app works fully offline.
-2. **Invite:** the app calls `invite-create` (anonymous session is created silently) → shares `https://diya.app/i/DIYA-XXXX` on WhatsApp.
-3. **Friend taps the link:** App Link / Universal Link opens the app (or the web page shows store buttons + code) → `invite-accept` creates the pair → the inviter gets a push.
-4. **Daily:** write a line → saved locally → `lit_days` upsert → the friend's app updates live via Realtime → the streak is computed by `@diya/core`.
-5. **Nudge:** `nudge` function → Expo Push to the friend.
+2. **First server call:** the app silently calls `POST /v1/auth/anonymous` and stores the token securely.
+3. **Invite (optional buddy):** `POST /v1/invites` → shares `https://diya.app/i/DIYA-XXXX`. The friend joins with `POST /v1/invites/accept` → the inviter gets a push.
+4. **Nightly:** ritual saved locally → `PUT /v1/lit-days/:day` → the buddy screen pulls `GET /v1/pair` → streaks computed by `@diya/core`.
+5. **Nudge:** `POST /v1/pair/nudge` → Expo Push to the buddy.
 
 ## Diya Lock
 
@@ -81,11 +81,11 @@ diya/
 
 ## AI assist
 ```
- app (lib/ai.ts) ──supabase.functions.invoke('ai', {action, payload})──▶ edge fn `ai` ──▶ Gemini generateContent
+ app (lib/ai.ts) ──POST /v1/ai {action, payload}──▶ Diya server (src/ai.ts) ──▶ Gemini generateContent
                                                                          (JSON-schema structured output)
 ```
 - Actions: `plan` (speech → tasks), `tidy` (voice note → clean entry + mood), `reply` (Lau's reply + tomorrow's question), `week` (coach insight).
-- Opt-in (Me → AI assist) with a consent dialog. The key is a server secret. Content is never written to the DB; `ai_usage` counts calls only (80/day).
+- Opt-in (Me → AI assist) with a consent dialog. `GEMINI_API_KEY` lives only in the server's env. Content is never written to the DB; `ai_usage` counts calls only (80/day).
 - Every action has an offline fallback, so the app never depends on AI being up.
 
 ## Voice
@@ -105,13 +105,14 @@ diya/
 ## Before store release (to-do)
 1. **Encrypt entries at rest:** move entries from AsyncStorage to `expo-sqlite` with SQLCipher (`useSQLCipher` is already enabled in `app.json`), key stored in `expo-secure-store`.
 2. **Account upgrade:** link the anonymous account to phone OTP / Google / Apple so data survives a phone change.
-3. **Encrypted backup:** optional E2E-encrypted backup blob (client-side key) to Supabase Storage.
-4. **Realtime subscription** to `lit_days` for the partner (the hook point is in `lib/api.ts`).
+3. **Encrypted backup:** optional E2E-encrypted backup blob (key derived on the phone) uploaded to the server, so diaries survive a phone change.
+4. **Live buddy updates:** a push (or Server-Sent Events) when the buddy lights their diya.
 5. **App Links / Universal Links:** host `/.well-known/assetlinks.json` and `apple-app-site-association` on diya.app (Next.js `public/.well-known/`).
+6. **Backups:** daily `pg_dump` of the Postgres volume (e.g. a cron container), kept off-server.
 6. **Voice entry:** on-device speech-to-text (`expo-speech-recognition`), kept on the device.
 7. **Analytics:** PostHog with no entry content, ever.
 
 ## Scaling notes
 - Hot path = `lit_days` upsert (one row per user per day): trivial for Postgres even at millions of users.
 - Partner reads are indexed by primary key `(user_id, day)`.
-- Edge functions are stateless; Expo Push batches up to 100 messages per request.
+- The API is stateless (JWT), so you can run several copies behind a load balancer; Expo Push batches up to 100 messages per request.

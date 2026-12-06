@@ -1,0 +1,35 @@
+# Run the whole backend on any server with Docker:
+#   cp apps/server/.env.example .env   (fill in JWT_SECRET, POSTGRES_PASSWORD, GEMINI_API_KEY)
+#   docker compose up -d --build
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: diya
+      POSTGRES_USER: diya
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U diya"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://diya:${POSTGRES_PASSWORD}@db:5432/diya
+      PORT: 8080
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

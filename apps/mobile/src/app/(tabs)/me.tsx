@@ -20,10 +20,13 @@ export default function Me() {
   const reminderMin = s.lock.nightMinute - 15;
 
   const confirmReset = () => {
-    const go = () => s.reset();
+    const go = () => {
+      api.deleteAccount().catch(() => {});
+      s.reset();
+    };
     if (Platform.OS === 'web') go();
     else
-      Alert.alert('Erase everything?', 'This deletes all your diary lines and plans on this phone. It can’t be undone.', [
+      Alert.alert('Erase everything?', 'This deletes all your diary lines and plans on this phone, and your account on the Diya server. It can’t be undone.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Erase', style: 'destructive', onPress: go },
       ]);

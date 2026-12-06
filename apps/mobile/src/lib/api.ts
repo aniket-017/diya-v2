@@ -1,99 +1,156 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import type { DayKey, Mood } from '@diya/core';
 
 /**
- * Thin client for the Diya backend (Supabase).
- * If EXPO_PUBLIC_SUPABASE_URL / _ANON_KEY are not set, every call is a no-op, so the app
- * works fully offline (solo + demo mode) during development.
+ * Client for the Diya Node server (apps/server).
+ * Set EXPO_PUBLIC_API_URL (e.g. https://api.diya.app). If it's empty, every call is a no-op,
+ * so the app works fully offline during development.
  *
- * The server only ever receives: who lit, which day, optional mood. Never diary text.
+ * The server only ever receives: your name, which days you lit your diya (+ optional mood),
+ * buddy data, and (only if AI assist is on) the text you send to an AI feature.
  */
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const BASE = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+const TOKEN_KEY = 'diya.token';
 
-let client: SupabaseClient | null = null;
-function sb(): SupabaseClient | null {
-  if (!url || !key) return null;
-  if (!client) {
-    client = createClient(url, key, {
-      auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-    });
+/* ---------- token storage: Keychain / Keystore on phones, localStorage on web ---------- */
+async function getToken(): Promise<string | null> {
+  if (Platform.OS === 'web') return globalThis.localStorage?.getItem(TOKEN_KEY) ?? null;
+  const SS = await import('expo-secure-store');
+  return SS.getItemAsync(TOKEN_KEY);
+}
+async function setToken(t: string | null) {
+  if (Platform.OS === 'web') {
+    if (t) globalThis.localStorage?.setItem(TOKEN_KEY, t);
+    else globalThis.localStorage?.removeItem(TOKEN_KEY);
+    return;
   }
-  return client;
+  const SS = await import('expo-secure-store');
+  if (t) await SS.setItemAsync(TOKEN_KEY, t);
+  else await SS.deleteItemAsync(TOKEN_KEY);
 }
 
-async function ensureSession(c: SupabaseClient) {
-  const { data } = await c.auth.getSession();
-  if (data.session) return data.session.user.id;
-  // No sign-up wall: anonymous account first, upgrade to phone/Google/Apple later.
-  const { data: d, error } = await c.auth.signInAnonymously();
-  if (error) throw error;
-  return d.user!.id;
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+let signingIn: Promise<string> | null = null;
+
+/** No sign-up wall: create an anonymous account the first time the server is needed. */
+async function ensureToken(name?: string): Promise<string> {
+  const t = await getToken();
+  if (t) return t;
+  signingIn ??= (async () => {
+    const r = await raw('POST', '/v1/auth/anonymous', undefined, name ? { name } : {});
+    await setToken(r.token);
+    return r.token as string;
+  })().finally(() => (signingIn = null));
+  return signingIn;
+}
+
+async function raw(method: string, path: string, token?: string, body?: unknown) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`);
+  return data;
+}
+
+/** Authenticated request; if the token was rejected (e.g. server reset), sign in again once. */
+async function req(method: string, path: string, body?: unknown, name?: string) {
+  if (!BASE) throw new ApiError(0, 'Server not configured');
+  const token = await ensureToken(name);
+  try {
+    return await raw(method, path, token, body);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      await setToken(null);
+      return raw(method, path, await ensureToken(name), body);
+    }
+    throw e;
+  }
+}
+
+export interface ServerPair {
+  id: string;
+  friend: { id: string; name: string };
+  friendDays: DayKey[];
+  refills: DayKey[];
 }
 
 export const api = {
-  enabled: () => !!sb(),
+  enabled: () => !!BASE,
 
   async markLit(day: DayKey, mood?: Mood) {
-    const c = sb();
-    if (!c) return;
-    const userId = await ensureSession(c);
-    await c.from('lit_days').upsert({ user_id: userId, day, mood: mood ?? null }, { onConflict: 'user_id,day' });
+    if (!BASE) return;
+    await req('PUT', `/v1/lit-days/${day}`, { mood: mood ?? null });
+  },
+
+  async setName(name: string) {
+    if (!BASE) return;
+    await req('PATCH', '/v1/me', { name });
   },
 
   async createInvite(name: string): Promise<string | null> {
-    const c = sb();
-    if (!c) return null;
-    await ensureSession(c);
-    const { data, error } = await c.functions.invoke('invite-create', { body: { name } });
-    if (error) throw error;
-    return data.code as string;
+    if (!BASE) return null;
+    const r = await req('POST', '/v1/invites', { name }, name);
+    return r.code as string;
   },
 
   async acceptInvite(code: string, name: string) {
-    const c = sb();
-    if (!c) throw new Error('Backend not configured');
-    await ensureSession(c);
-    const { data, error } = await c.functions.invoke('invite-accept', { body: { code, name } });
-    if (error) throw error;
-    return data as { pairId: string; friendName: string; friendId: string };
+    const r = await req('POST', '/v1/invites/accept', { code, name }, name);
+    return r as { pairId: string; friendName: string; friendId: string };
   },
 
-  async fetchPair() {
-    const c = sb();
-    if (!c) return null;
-    const { data } = await c.rpc('my_pair');
-    return data as { pair_id: string; friend_id: string; friend_name: string; friend_days: DayKey[]; refills: DayKey[] } | null;
+  async fetchPair(): Promise<ServerPair | null> {
+    if (!BASE) return null;
+    const r = await req('GET', '/v1/pair');
+    return r.pair as ServerPair | null;
   },
 
-  async nudge(pairId: string) {
-    const c = sb();
-    if (!c) return;
-    await c.functions.invoke('nudge', { body: { pairId } });
+  async leavePair() {
+    if (!BASE) return;
+    await req('DELETE', '/v1/pair');
   },
 
-  async useRefill(pairId: string, day: DayKey) {
-    const c = sb();
-    if (!c) return;
-    await c.rpc('use_refill', { p_pair: pairId, p_day: day });
+  async nudge(_pairId: string) {
+    if (!BASE) return;
+    await req('POST', '/v1/pair/nudge');
   },
 
-  /** AI assist via the `ai` edge function (Gemini). The API key lives only on the server. */
-  async ai(action: string, payload: unknown) {
-    const c = sb();
-    if (!c) throw new Error('Backend not configured');
-    await ensureSession(c);
-    const { data, error } = await c.functions.invoke('ai', { body: { action, payload } });
-    if (error) throw error;
-    return data;
+  async useRefill(_pairId: string, day: DayKey) {
+    if (!BASE) return;
+    await req('POST', '/v1/pair/refill', { day });
   },
 
   async savePushToken(token: string) {
-    const c = sb();
-    if (!c) return;
-    const userId = await ensureSession(c);
-    await c.from('push_tokens').upsert({ user_id: userId, token }, { onConflict: 'token' });
+    if (!BASE) return;
+    await req('POST', '/v1/push-tokens', { token });
+  },
+
+  /** AI assist (Gemini) through the Diya server. The API key lives only on the server. */
+  async ai(action: string, payload: unknown) {
+    return req('POST', '/v1/ai', { action, payload });
+  },
+
+  /** Delete the server account (buddy link, lit days). Diary text was never on the server. */
+  async deleteAccount() {
+    if (!BASE) return;
+    try {
+      await req('DELETE', '/v1/me');
+    } finally {
+      await setToken(null);
+    }
   },
 };

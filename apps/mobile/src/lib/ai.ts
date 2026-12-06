@@ -4,7 +4,7 @@ import { api } from './api';
 import { useStore } from './store';
 
 /**
- * AI assist. Runs through the Diya server (Supabase edge function `ai` → Gemini),
+ * AI assist. Runs through the Diya Node server (POST /v1/ai → Gemini),
  * so no API key ever ships inside the app.
  * - Only used when the user switched "AI assist" on.
  * - Text is processed and returned. The server doesn't store it, and it isn't used for training.

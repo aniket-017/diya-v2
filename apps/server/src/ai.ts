@@ -1,0 +1,86 @@
+/**
+ * AI assist → Google Gemini (generateContent + JSON-schema structured output).
+ * Request text is processed in memory and never written to the database or logs.
+ */
+
+export type AiAction = 'plan' | 'tidy' | 'reply' | 'week';
+export type AiGenerate = (action: AiAction, payload: Record<string, unknown>) => Promise<unknown>;
+
+const SYSTEM = `You are Lau, the warm little diya (clay lamp) inside the Diya app: a private nightly diary and next-day planner.
+Voice: kind, short, real. Like a caring friend who is also a sharp coach. Never preachy, never clinical, no therapy-speak.
+Mirror the user's language: if they write Hinglish or Hindi, answer the same way. Never invent facts about the user.
+If the text suggests the person may hurt themselves or is in crisis, respond with care and suggest talking to someone they trust or a local helpline; give no other advice.`;
+
+type Spec = { prompt: (p: any) => string; schema: Record<string, unknown>; temperature: number };
+
+export const SPECS: Record<AiAction, Spec> = {
+  plan: {
+    temperature: 0.2,
+    prompt: (p) => `Turn this spoken plan into tasks.
+Rules: one task per action; short clear titles (max 6 words, keep the user's language); times as minutes after midnight (7 pm = 1140).
+If no time is said, place tasks sensibly after ${Number(p.dayStart) || 540} without overlaps. "Morning"≈540, "afternoon"≈900, "evening"≈1080, "night"≈1260.
+Hours 1–6 without am/pm usually mean pm. Default duration 60 (calls/quick things 30). Max 12 tasks. Order by start time.
+Spoken plan: """${String(p.text ?? '').slice(0, 2000)}"""`,
+    schema: {
+      type: 'object',
+      properties: {
+        tasks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              startMinute: { type: 'integer', minimum: 0, maximum: 1439 },
+              durationMin: { type: 'integer', minimum: 10, maximum: 240 },
+            },
+            required: ['title', 'startMinute', 'durationMin'],
+          },
+        },
+      },
+      required: ['tasks'],
+    },
+  },
+  tidy: {
+    temperature: 0.4,
+    prompt: (p) => `This is a diary entry spoken aloud. Clean it into a natural first-person diary paragraph:
+fix grammar and filler words, keep the user's own words, meaning and language (Hinglish stays Hinglish), add nothing new, same length or shorter.
+Also rate the mood 1 (awful) to 5 (amazing).
+Entry: """${String(p.text ?? '').slice(0, 3000)}"""`,
+    schema: { type: 'object', properties: { text: { type: 'string' }, mood: { type: 'integer', minimum: 1, maximum: 5 } }, required: ['text', 'mood'] },
+  },
+  reply: {
+    temperature: 0.8,
+    prompt: (p) => `${String(p.name ?? 'The user').slice(0, 24)} just finished tonight's ritual.
+Tonight's line (mood ${Number(p.mood) || 3}/5): """${String(p.entry ?? '').slice(0, 1500)}"""
+Today's plan: ${Number(p.done) || 0} of ${Number(p.planned) || 0} tasks done. Tomorrow's plan: ${(Array.isArray(p.tomorrow) ? p.tomorrow : []).slice(0, 12).join('; ') || 'nothing yet'}.
+Write "reply": 2 short sentences that respond to what they actually wrote (acknowledge, encourage; mention progress only if it helps).
+Write "question": ONE gentle question they'll answer tomorrow night, connected to what they wrote or planned.`,
+    schema: { type: 'object', properties: { reply: { type: 'string' }, question: { type: 'string' } }, required: ['reply', 'question'] },
+  },
+  week: {
+    temperature: 0.7,
+    prompt: (p) => `Weekly "CEO report" for a Diya user. Data: ${JSON.stringify(p).slice(0, 4000)}
+Write "insight": 3 short sentences, like a supportive coach: one honest observation from the numbers, one pattern (days, moods or slipping tasks), one concrete suggestion for next week.`,
+    schema: { type: 'object', properties: { insight: { type: 'string' } }, required: ['insight'] },
+  },
+};
+
+export function geminiGenerate(apiKey: string, model: string): AiGenerate {
+  return async (action, payload) => {
+    const spec = SPECS[action];
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: spec.prompt(payload) }] }],
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: spec.schema, temperature: spec.temperature },
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw new Error(`model error ${res.status}`);
+    const out = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    const text = out.candidates?.[0]?.content?.parts?.map((x) => x.text ?? '').join('') ?? '';
+    return JSON.parse(text);
+  };
+}

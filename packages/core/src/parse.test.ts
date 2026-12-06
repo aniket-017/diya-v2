@@ -22,4 +22,8 @@ assert.deepEqual(r.map((x) => x.startMinute), [540, 600, 660], 'no times → bac
 
 r = parsePlanText('meeting at 3');
 assert.equal(r[0].startMinute, 15 * 60, '3 without am/pm → 3 pm');
+r = parsePlanText('gym at 7 and emails at 10');
+assert.deepEqual(r.map((x) => `${x.title}@${x.startMinute}`), ['Gym@420', 'Emails@600']);
+r = parsePlanText('call mom and dad in the evening');
+assert.equal(r.length, 1, 'one time → keep "mom and dad" together');
 console.log('parse tests passed');

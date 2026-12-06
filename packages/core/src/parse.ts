@@ -63,6 +63,13 @@ export function parsePlanText(text: string, defaultStart = 9 * 60): ParsedTask[]
     .replace(/\band then\b/gi, ',')
     .split(/[\n,;]+|\.\s+|\bthen\b|\band\b(?=\s+(?:at|in the|by|\d|call|go|do|send|finish|meet|read|write|gym|walk))/i)
     .map((s) => s.trim())
+    .filter((s) => s.length > 1)
+    // "gym at 7 and emails at 10": one segment with two times → split at "and"
+    .flatMap((s) => {
+      const times = [...s.matchAll(new RegExp(TIME_RE.source, 'gi'))].filter((m) => m[2] || m[3] || /\b(at|@|by|from|around|before)\b/i.test(m[0]));
+      return times.length > 1 ? s.split(/\s+and\s+/i) : [s];
+    })
+    .map((s) => s.trim())
     .filter((s) => s.length > 1);
 
   const out: ParsedTask[] = [];
