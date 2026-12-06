@@ -7,22 +7,23 @@ import { z } from 'zod';
 import type { AiAction, AiGenerate } from './ai.js';
 import { makeAuth, requireUser } from './auth.js';
 import type { Config } from './config.js';
-import type { Db } from './db.js';
 import type { SendPush } from './push.js';
+import { isoWeek, type Repo } from './repo.js';
 
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Name = z.string().trim().min(1).max(24);
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const makeCode = () => 'DIYA-' + Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => ALPHABET[b % ALPHABET.length]).join('');
+const INVITE_TTL_DAYS = 14;
 
 export interface Deps {
-  db: Db;
+  repo: Repo;
   config: Pick<Config, 'JWT_SECRET' | 'CORS_ORIGINS' | 'PUBLIC_URL' | 'AI_DAILY_LIMIT' | 'NODE_ENV'>;
   ai?: AiGenerate; // undefined → AI disabled
   push: SendPush;
 }
 
-export async function buildApp({ db, config, ai, push }: Deps) {
+export async function buildApp({ repo, config, ai, push }: Deps) {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.authorization'] },
     bodyLimit: 64 * 1024,
@@ -48,48 +49,44 @@ export async function buildApp({ db, config, ai, push }: Deps) {
     return reply.code(status).send({ error: status >= 500 ? 'server error' : (err as Error).message });
   });
 
-  const myPairId = async (uid: string) =>
-    (await db.query<{ pair_id: string }>('select pair_id from pair_members where user_id = $1', [uid])).rows[0]?.pair_id ?? null;
-  const partnerOf = async (pairId: string, uid: string) =>
-    (await db.query<{ user_id: string }>('select user_id from pair_members where pair_id = $1 and user_id <> $2', [pairId, uid])).rows[0]?.user_id ?? null;
-  const tokensOf = async (uid: string) => (await db.query<{ token: string }>('select token from push_tokens where user_id = $1', [uid])).rows.map((r) => r.token);
-  const nameOf = async (uid: string) => (await db.query<{ name: string }>('select name from users where id = $1', [uid])).rows[0]?.name ?? 'Friend';
+  const partnerOf = (members: [string, string], uid: string) => members.find((m) => m !== uid) ?? null;
+  const nameOf = async (uid: string) => (await repo.getUser(uid))?.name ?? 'Friend';
 
   /* ---------- health ---------- */
   app.get('/health', async () => {
-    await db.query('select 1');
+    await repo.ping();
     return { ok: true, ai: !!ai };
   });
 
   /* ---------- auth ---------- */
   app.post('/v1/auth/anonymous', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const body = z.object({ name: Name.optional() }).parse(req.body ?? {});
-    const { rows } = await db.query<{ id: string }>('insert into users (name) values ($1) returning id', [body.name ?? 'Friend']);
-    const id = rows[0].id;
-    return { token: await auth.sign(id), user: { id, name: body.name ?? 'Friend' } };
+    const user = await repo.createUser(body.name ?? 'Friend');
+    return { token: await auth.sign(user.id), user };
   });
 
-  app.post('/v1/auth/refresh', authed, async (req) => {
-    await db.query('update users set last_seen = now() where id = $1', [req.userId]);
+  app.post('/v1/auth/refresh', authed, async (req, reply) => {
+    if (!(await repo.getUser(req.userId))) return reply.code(401).send({ error: 'unauthorized' });
+    await repo.touch(req.userId);
     return { token: await auth.sign(req.userId) };
   });
 
   /* ---------- me ---------- */
   app.get('/v1/me', authed, async (req, reply) => {
-    const { rows } = await db.query<{ id: string; name: string }>('select id, name from users where id = $1', [req.userId]);
-    if (!rows[0]) return reply.code(404).send({ error: 'not found' });
-    return rows[0];
+    const u = await repo.getUser(req.userId);
+    if (!u) return reply.code(404).send({ error: 'not found' });
+    return u;
   });
 
   app.patch('/v1/me', authed, async (req) => {
     const { name } = z.object({ name: Name }).parse(req.body);
-    await db.query('update users set name = $2 where id = $1', [req.userId, name]);
+    await repo.setName(req.userId, name);
     return { ok: true };
   });
 
   /** Delete account and everything linked to it (store requirement). */
   app.delete('/v1/me', authed, async (req) => {
-    await db.query('delete from users where id = $1', [req.userId]);
+    await repo.deleteUser(req.userId);
     return { ok: true };
   });
 
@@ -97,53 +94,32 @@ export async function buildApp({ db, config, ai, push }: Deps) {
   app.put('/v1/lit-days/:day', authed, async (req) => {
     const { day } = z.object({ day: Day }).parse(req.params);
     const { mood } = z.object({ mood: z.number().int().min(1).max(5).nullable().optional() }).parse(req.body ?? {});
-    await db.query(
-      `insert into lit_days (user_id, day, mood) values ($1, $2, $3)
-       on conflict (user_id, day) do update set mood = excluded.mood`,
-      [req.userId, day, mood ?? null],
-    );
+    await repo.upsertLitDay(req.userId, day, mood ?? null);
     return { ok: true };
   });
 
   /* ---------- buddy (optional) ---------- */
   app.get('/v1/pair', authed, async (req) => {
-    const pairId = await myPairId(req.userId);
-    if (!pairId) return { pair: null };
-    const friendId = await partnerOf(pairId, req.userId);
-    if (!friendId) return { pair: null };
-    const days = await db.query<{ day: string }>(
-      `select day from lit_days where user_id = $1 order by day desc limit 120`,
-      [friendId],
-    );
-    const refills = await db.query<{ day: string }>('select day from refills where pair_id = $1 order by day', [pairId]);
-    return {
-      pair: {
-        id: pairId,
-        friend: { id: friendId, name: await nameOf(friendId) },
-        friendDays: days.rows.map((r) => r.day).reverse(),
-        refills: refills.rows.map((r) => r.day),
-      },
-    };
+    const pair = await repo.pairOf(req.userId);
+    const friendId = pair && partnerOf(pair.members, req.userId);
+    if (!pair || !friendId) return { pair: null };
+    const [days, refills, name] = await Promise.all([repo.litDays(friendId, 120), repo.refills(pair.id), nameOf(friendId)]);
+    return { pair: { id: pair.id, friend: { id: friendId, name }, friendDays: days.map((d) => d.day), refills } };
   });
 
   app.delete('/v1/pair', authed, async (req) => {
-    const pairId = await myPairId(req.userId);
-    if (pairId) await db.query('delete from pairs where id = $1', [pairId]);
+    const pair = await repo.pairOf(req.userId);
+    if (pair) await repo.deletePair(pair.id);
     return { ok: true };
   });
 
   app.post('/v1/invites', authed, async (req) => {
     const { name } = z.object({ name: Name.optional() }).parse(req.body ?? {});
-    if (name) await db.query('update users set name = $2 where id = $1', [req.userId, name]);
-    const open = await db.query<{ code: string }>(
-      'select code from invites where inviter = $1 and used_by is null and expires_at > now() limit 1',
-      [req.userId],
-    );
-    let code = open.rows[0]?.code;
+    if (name) await repo.setName(req.userId, name);
+    let code = await repo.openInviteOf(req.userId);
     for (let i = 0; !code && i < 5; i++) {
       const c = makeCode();
-      const r = await db.query<{ code: string }>('insert into invites (code, inviter) values ($1, $2) on conflict do nothing returning code', [c, req.userId]);
-      code = r.rows[0]?.code;
+      if (await repo.createInvite(c, req.userId, INVITE_TTL_DAYS)) code = c;
     }
     if (!code) throw Object.assign(new Error('could not create code'), { statusCode: 500 });
     return { code, url: `${config.PUBLIC_URL}/i/${code}` };
@@ -151,41 +127,31 @@ export async function buildApp({ db, config, ai, push }: Deps) {
 
   app.post('/v1/invites/accept', { ...authed, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const body = z.object({ code: z.string().trim().toUpperCase().max(16), name: Name.optional() }).parse(req.body);
-    const inv = (
-      await db.query<{ code: string; inviter: string; used_by: string | null; expired: boolean }>(
-        'select code, inviter, used_by, expires_at < now() as expired from invites where code = $1',
-        [body.code],
-      )
-    ).rows[0];
-    if (!inv || inv.used_by || inv.expired) return reply.code(400).send({ error: 'invalid code' });
+    const inv = await repo.getInvite(body.code);
+    if (!inv || inv.usedBy || inv.expired) return reply.code(400).send({ error: 'invalid code' });
     if (inv.inviter === req.userId) return reply.code(400).send({ error: 'that is your own code' });
-    const busy = await db.query('select 1 from pair_members where user_id = any($1::uuid[])', [[req.userId, inv.inviter]]);
-    if (busy.rows.length) return reply.code(409).send({ error: 'one of you already has a buddy' });
-    if (body.name) await db.query('update users set name = $2 where id = $1', [req.userId, body.name]);
-
-    const pairId = (await db.query<{ id: string }>('insert into pairs default values returning id')).rows[0].id;
-    await db.query('insert into pair_members (pair_id, user_id) values ($1, $2), ($1, $3)', [pairId, inv.inviter, req.userId]);
-    await db.query('update invites set used_by = $2, used_at = now() where code = $1', [inv.code, req.userId]);
+    if ((await repo.pairOf(req.userId)) || (await repo.pairOf(inv.inviter))) return reply.code(409).send({ error: 'one of you already has a buddy' });
+    if (!(await repo.useInvite(inv.code, req.userId))) return reply.code(400).send({ error: 'invalid code' });
+    const pair = await repo.createPair(inv.inviter, req.userId);
+    if (!pair) {
+      await repo.releaseInvite(inv.code);
+      return reply.code(409).send({ error: 'one of you already has a buddy' });
+    }
+    if (body.name) await repo.setName(req.userId, body.name);
 
     const me = await nameOf(req.userId);
-    const tokens = await tokensOf(inv.inviter);
+    const tokens = await repo.pushTokens(inv.inviter);
     if (tokens.length) push(tokens.map((to) => ({ to, title: '🪔 Your buddy is here!', body: `${me} joined. Keep the diya lit together.` }))).catch(() => {});
-    return { pairId, friendId: inv.inviter, friendName: await nameOf(inv.inviter) };
+    return { pairId: pair.id, friendId: inv.inviter, friendName: await nameOf(inv.inviter) };
   });
 
   app.post('/v1/pair/nudge', authed, async (req, reply) => {
-    const pairId = await myPairId(req.userId);
-    if (!pairId) return reply.code(400).send({ error: 'no buddy' });
-    const partner = await partnerOf(pairId, req.userId);
-    if (!partner) return reply.code(400).send({ error: 'no buddy' });
-    const recent = await db.query<{ n: string }>(
-      `select count(*)::text as n from nudges where pair_id = $1 and from_user = $2 and created_at > now() - interval '24 hours'`,
-      [pairId, req.userId],
-    );
-    if (Number(recent.rows[0].n) >= 2) return { ok: false, reason: 'rate_limited' };
-    await db.query('insert into nudges (pair_id, from_user) values ($1, $2)', [pairId, req.userId]);
-    const tokens = await tokensOf(partner);
-    const me = await nameOf(req.userId);
+    const pair = await repo.pairOf(req.userId);
+    const partner = pair && partnerOf(pair.members, req.userId);
+    if (!pair || !partner) return reply.code(400).send({ error: 'no buddy' });
+    if ((await repo.countNudges(pair.id, req.userId, Date.now() - 86400000)) >= 2) return { ok: false, reason: 'rate_limited' };
+    await repo.addNudge(pair.id, req.userId);
+    const [tokens, me] = await Promise.all([repo.pushTokens(partner), nameOf(req.userId)]);
     if (tokens.length)
       push(tokens.map((to) => ({ to, title: `🪔 ${me} lit their diya`, body: 'Your turn! One line keeps your flame alive.', data: { url: 'diya://ritual' } }))).catch(() => {});
     return { ok: true };
@@ -193,30 +159,19 @@ export async function buildApp({ db, config, ai, push }: Deps) {
 
   app.post('/v1/pair/refill', authed, async (req, reply) => {
     const { day } = z.object({ day: Day }).parse(req.body);
-    const pairId = await myPairId(req.userId);
-    if (!pairId) return reply.code(400).send({ error: 'no buddy' });
-    const recentEnough = await db.query<{ ok: boolean }>(
-      `select ($1::date between current_date - 3 and current_date + 1) as ok`,
-      [day],
-    );
-    if (!recentEnough.rows[0].ok) return reply.code(400).send({ error: 'day out of range' });
-    const used = await db.query(
-      `select 1 from refills where pair_id = $1 and date_trunc('week', day::date) = date_trunc('week', $2::date)`,
-      [pairId, day],
-    );
-    if (used.rows.length) return reply.code(409).send({ error: 'refill already used this week' });
-    await db.query('insert into refills (pair_id, day, used_by) values ($1, $2, $3)', [pairId, day, req.userId]);
+    const pair = await repo.pairOf(req.userId);
+    if (!pair) return reply.code(400).send({ error: 'no buddy' });
+    const t = Date.parse(`${day}T00:00:00Z`);
+    const now = Date.now();
+    if (Number.isNaN(t) || t < now - 4 * 86400000 || t > now + 2 * 86400000) return reply.code(400).send({ error: 'day out of range' });
+    if (!(await repo.addRefill(pair.id, day, isoWeek(day), req.userId))) return reply.code(409).send({ error: 'refill already used this week' });
     return { ok: true };
   });
 
   /* ---------- push tokens ---------- */
   app.post('/v1/push-tokens', authed, async (req) => {
     const { token } = z.object({ token: z.string().min(10).max(200) }).parse(req.body);
-    await db.query(
-      `insert into push_tokens (token, user_id) values ($1, $2)
-       on conflict (token) do update set user_id = excluded.user_id`,
-      [token, req.userId],
-    );
+    await repo.savePushToken(token, req.userId);
     return { ok: true };
   });
 
@@ -226,13 +181,8 @@ export async function buildApp({ db, config, ai, push }: Deps) {
     const { action, payload } = z
       .object({ action: z.enum(['plan', 'tidy', 'reply', 'week']), payload: z.record(z.string(), z.unknown()).default({}) })
       .parse(req.body);
-    const today = new Date().toISOString().slice(0, 10);
-    const { rows } = await db.query<{ count: number }>(
-      `insert into ai_usage (user_id, day, count) values ($1, $2, 1)
-       on conflict (user_id, day) do update set count = ai_usage.count + 1 returning count`,
-      [req.userId, today],
-    );
-    if (rows[0].count > config.AI_DAILY_LIMIT) return reply.code(429).send({ error: 'daily AI limit reached' });
+    const count = await repo.incAiUsage(req.userId, new Date().toISOString().slice(0, 10));
+    if (count > config.AI_DAILY_LIMIT) return reply.code(429).send({ error: 'daily AI limit reached' });
     try {
       return await ai(action as AiAction, payload);
     } catch {

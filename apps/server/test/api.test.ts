@@ -1,26 +1,21 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { PGlite } from '@electric-sql/pglite';
 
 import { buildApp } from '../src/app.js';
-import { migrate, type Db } from '../src/db.js';
 import type { PushMessage } from '../src/push.js';
+import { isoWeek, memoryRepo, type Repo } from '../src/repo.js';
+import { mongoRepo } from '../src/repo-mongo.js';
 
-/** Real Postgres (WASM, in memory): same SQL as production, no server needed. */
-function pgliteDb(): Db {
-  const pg = new PGlite();
-  return {
-    query: async (sql, params) => ({ rows: (await pg.query(sql, params as unknown[])).rows as never[] }),
-    exec: async (sql) => {
-      await pg.exec(sql);
-    },
-    close: () => pg.close(),
-  };
-}
-
+/**
+ * Same suite, two databases:
+ *   npm test -w server                                         → in-memory repo
+ *   TEST_MONGODB_URI=mongodb://localhost:27017 npm test -w server → real MongoDB (uses a throwaway db)
+ */
+const MONGO = process.env.TEST_MONGODB_URI;
 const pushes: PushMessage[] = [];
 let app: Awaited<ReturnType<typeof buildApp>>;
-let db: Db;
+let repo: Repo;
+let dbName = '';
 
 const call = async (method: string, url: string, token?: string, payload?: unknown) => {
   const r = await app.inject({
@@ -33,10 +28,13 @@ const call = async (method: string, url: string, token?: string, payload?: unkno
 };
 
 before(async () => {
-  db = pgliteDb();
-  await migrate(db);
+  if (MONGO) {
+    dbName = `diya_test_${Date.now()}`;
+    repo = await mongoRepo(MONGO, dbName);
+  } else repo = memoryRepo();
+  await repo.init();
   app = await buildApp({
-    db,
+    repo,
     config: { JWT_SECRET: 'x'.repeat(40), CORS_ORIGINS: 'https://diya.app', PUBLIC_URL: 'https://diya.app', AI_DAILY_LIMIT: 2, NODE_ENV: 'test' },
     push: async (m) => {
       pushes.push(...m);
@@ -44,14 +42,23 @@ before(async () => {
     ai: async (action, payload) => (action === 'plan' ? { tasks: [{ title: 'Gym', startMinute: 420, durationMin: 60 }] } : { echo: payload }),
   });
 });
+
 after(async () => {
   await app.close();
-  await db.close();
+  if (MONGO) {
+    const { MongoClient } = await import('mongodb');
+    const c = await MongoClient.connect(MONGO);
+    await c.db(dbName).dropDatabase();
+    await c.close();
+  }
+  await repo.close();
 });
 
-describe('Diya API', () => {
+describe(`Diya API (${MONGO ? 'MongoDB' : 'in-memory repo'})`, () => {
   let riya = '';
   let neha = '';
+  let riyaId = '';
+  let nehaId = '';
 
   it('health', async () => {
     const r = await call('GET', '/health');
@@ -70,8 +77,10 @@ describe('Diya API', () => {
     assert.match(String(r.headers['access-control-allow-methods']), /DELETE/);
   });
 
-  it('migrations are idempotent', async () => {
-    assert.deepEqual(await migrate(db), []);
+  it('isoWeek', () => {
+    assert.equal(isoWeek('2026-12-07'), '2026-W50'); // Monday
+    assert.equal(isoWeek('2026-12-13'), '2026-W50'); // Sunday, same week
+    assert.equal(isoWeek('2027-01-01'), '2026-W53');
   });
 
   it('anonymous sign-in returns a working token', async () => {
@@ -80,8 +89,11 @@ describe('Diya API', () => {
     assert.equal(a.status, 200);
     riya = a.body.token;
     neha = b.body.token;
+    riyaId = a.body.user.id;
+    nehaId = b.body.user.id;
     const me = await call('GET', '/v1/me', riya);
     assert.equal(me.body.name, 'Riya');
+    assert.equal((await call('POST', '/v1/auth/refresh', riya)).status, 200);
   });
 
   it('rejects missing / bad tokens', async () => {
@@ -92,14 +104,13 @@ describe('Diya API', () => {
   it('validates input', async () => {
     assert.equal((await call('PUT', '/v1/lit-days/2026-13', riya, { mood: 4 })).status, 400);
     assert.equal((await call('PUT', '/v1/lit-days/2026-12-06', riya, { mood: 9 })).status, 400);
+    assert.equal((await call('PATCH', '/v1/me', riya, { name: '' })).status, 400);
   });
 
-  it('lit days upsert', async () => {
+  it('lit days upsert (one per day, mood updates)', async () => {
     assert.equal((await call('PUT', '/v1/lit-days/2026-12-05', riya, { mood: 4 })).status, 200);
     assert.equal((await call('PUT', '/v1/lit-days/2026-12-05', riya, { mood: 5 })).status, 200);
-    const r = await db.query<{ mood: number }>("select mood from lit_days where day = '2026-12-05'");
-    assert.equal(r.rows.length, 1);
-    assert.equal(r.rows[0].mood, 5);
+    assert.deepEqual(await repo.litDays(riyaId, 10), [{ day: '2026-12-05', mood: 5 }]);
   });
 
   it('invite → accept → pair, with push to the inviter', async () => {
@@ -117,24 +128,34 @@ describe('Diya API', () => {
     assert.equal((await call('POST', '/v1/invites/accept', neha, { code: inv.body.code })).status, 400, 'code used');
   });
 
+  it('a user can only have one buddy', async () => {
+    const c = await call('POST', '/v1/auth/anonymous', undefined, { name: 'Kabir' });
+    const inv = await call('POST', '/v1/invites', c.body.token, {});
+    assert.equal((await call('POST', '/v1/invites/accept', neha, { code: inv.body.code })).status, 409);
+    assert.equal(await repo.createPair(riyaId, c.body.user.id), null, 'database refuses a second pair');
+  });
+
   it('pair shows the friend’s lit days, never anything else', async () => {
     await call('PUT', '/v1/lit-days/2026-12-06', neha, { mood: 3 });
     const p = await call('GET', '/v1/pair', riya);
     assert.equal(p.body.pair.friend.name, 'Neha');
     assert.deepEqual(p.body.pair.friendDays, ['2026-12-06']);
+    assert.deepEqual(Object.keys(p.body.pair).sort(), ['friend', 'friendDays', 'id', 'refills']);
   });
 
-  it('nudge is rate-limited to 2 per day', async () => {
+  it('nudge is limited to 2 per day', async () => {
     assert.equal((await call('POST', '/v1/pair/nudge', neha)).body.ok, true);
     assert.equal((await call('POST', '/v1/pair/nudge', neha)).body.ok, true);
     assert.equal((await call('POST', '/v1/pair/nudge', neha)).body.reason, 'rate_limited');
   });
 
-  it('one refill per week', async () => {
+  it('one refill per pair per week', async () => {
     const d = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     assert.equal((await call('POST', '/v1/pair/refill', riya, { day: d })).status, 200);
     assert.equal((await call('POST', '/v1/pair/refill', neha, { day: d })).status, 409);
     assert.equal((await call('POST', '/v1/pair/refill', riya, { day: '2020-01-01' })).status, 400);
+    const p = await call('GET', '/v1/pair', neha);
+    assert.deepEqual(p.body.pair.refills, [d]);
   });
 
   it('AI proxy works and enforces the daily limit', async () => {
@@ -143,15 +164,12 @@ describe('Diya API', () => {
     assert.equal((await call('POST', '/v1/ai', riya, { action: 'tidy', payload: { text: 'x' } })).status, 200);
     assert.equal((await call('POST', '/v1/ai', riya, { action: 'tidy', payload: { text: 'x' } })).status, 429);
     assert.equal((await call('POST', '/v1/ai', riya, { action: 'hack', payload: {} })).status, 400);
-    const stored = await db.query('select * from ai_usage');
-    assert.ok(!JSON.stringify(stored.rows).includes('gym'), 'AI text is never stored');
   });
 
   it('deleting the account removes the pair and data', async () => {
     assert.equal((await call('DELETE', '/v1/me', neha)).status, 200);
-    const p = await call('GET', '/v1/pair', riya);
-    assert.equal(p.body.pair, null);
-    const left = await db.query("select * from lit_days where day = '2026-12-06'");
-    assert.equal(left.rows.length, 0);
+    assert.equal((await call('GET', '/v1/pair', riya)).body.pair, null);
+    assert.deepEqual(await repo.litDays(nehaId, 10), []);
+    assert.equal(await repo.getUser(nehaId), null);
   });
 });

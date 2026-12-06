@@ -1,18 +1,17 @@
 # Run the whole backend on any server with Docker:
-#   cp apps/server/.env.example .env   (fill in JWT_SECRET, POSTGRES_PASSWORD, GEMINI_API_KEY)
+#   cp apps/server/.env.example .env   (set JWT_SECRET, MONGO_PASSWORD, GEMINI_API_KEY)
 #   docker compose up -d --build
 services:
-  db:
-    image: postgres:17-alpine
+  mongo:
+    image: mongo:8
     restart: unless-stopped
     environment:
-      POSTGRES_DB: diya
-      POSTGRES_USER: diya
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      MONGO_INITDB_ROOT_USERNAME: diya
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?set MONGO_PASSWORD in .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mongodata:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U diya"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       retries: 10
 
@@ -22,14 +21,15 @@ services:
       dockerfile: apps/server/Dockerfile
     restart: unless-stopped
     depends_on:
-      db:
+      mongo:
         condition: service_healthy
     env_file: .env
     environment:
-      DATABASE_URL: postgres://diya:${POSTGRES_PASSWORD}@db:5432/diya
+      MONGODB_URI: mongodb://diya:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      MONGODB_DB: diya
       PORT: 8080
     ports:
       - "8080:8080"
 
 volumes:
-  pgdata:
+  mongodata:

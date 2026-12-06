@@ -1,18 +1,10 @@
-/** Dev helper: run the real API on an in-memory Postgres (no install needed). npx tsx test/dev-memory-server.ts */
-import { PGlite } from '@electric-sql/pglite';
+/** Dev helper: run the real API with an in-memory database (no MongoDB needed). npx tsx test/dev-memory-server.ts */
 import { buildApp } from '../src/app.js';
-import { migrate, type Db } from '../src/db.js';
+import { memoryRepo } from '../src/repo.js';
 import { parsePlanText } from '../../../packages/core/src/parse.ts';
 
-const pg = new PGlite();
-const db: Db = {
-  query: async (sql, params) => ({ rows: (await pg.query(sql, params as unknown[])).rows as never[] }),
-  exec: async (sql) => void (await pg.exec(sql)),
-  close: () => pg.close(),
-};
-await migrate(db);
 const app = await buildApp({
-  db,
+  repo: memoryRepo(),
   config: { JWT_SECRET: 'dev-'.repeat(12), CORS_ORIGINS: 'http://127.0.0.1:8099,http://localhost:8081', PUBLIC_URL: 'http://localhost:3000', AI_DAILY_LIMIT: 80, NODE_ENV: 'development' },
   push: async (m) => console.log('push →', m.map((x) => x.title).join(' | ')),
   // fake AI so the flow can be tried without a Gemini key

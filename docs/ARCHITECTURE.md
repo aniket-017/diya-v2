@@ -9,7 +9,7 @@ diya/
 ├─ apps/
 │  ├─ mobile/      Expo SDK 58 (React Native 0.88): Android + iOS (+ web preview)
 │  ├─ web/         Next.js 16: landing page, invite links (/i/CODE), later the web app
-│  └─ server/      Node 22 + Fastify 5 + PostgreSQL: the Diya API (self-hosted, Docker)
+│  └─ server/      Node 22 + Fastify 5 + MongoDB: the Diya API (self-hosted, Docker)
 ├─ packages/
 │  └─ core/        Shared TypeScript: types, streak rules, dates, brand tokens (tested)
 └─ docs/
@@ -22,7 +22,7 @@ diya/
 | Mobile | **Expo + React Native + Expo Router** | One TypeScript codebase → Android, iOS (and web). File-based routing. EAS builds both stores without needing a Mac. OTA updates for quick fixes. |
 | Web | **Next.js** | SEO landing page, fast invite pages, and room to grow into a web diary later. Shares `@diya/core` with the app. |
 | Shared logic | **`@diya/core`** | Streak rules live in ONE place, used by the app, the website and (later) server checks. Unit-tested. |
-| Backend | **Own Node server**: Fastify 5, PostgreSQL 17, `jose` JWT, `zod` validation, rate limits, Helmet | Fully yours, host anywhere with Docker. Plain SQL migrations. Tested against real Postgres (in-memory PGlite) on every run. |
+| Backend | **Own Node server**: Fastify 5, MongoDB 8 (official driver), `jose` JWT, `zod` validation, rate limits, Helmet | Fully yours: host anywhere with Docker, or MongoDB Atlas. All DB access sits behind one `Repo` interface (`src/repo.ts`), so tests run in memory and the database stays swappable. |
 | Push | **Expo Push** (sent by the server) | One API for Android (FCM) and iOS (APNs). |
 | State | **Zustand** + AsyncStorage persist | Tiny, fast, offline-first. |
 | Animation | **Reanimated 4** | 60 fps on the UI thread; the flame "breathes". |
@@ -30,12 +30,12 @@ diya/
 ## The privacy model (our promise)
 
 ```
- PHONE (yours)                                DIYA SERVER (Node + Postgres)
+ PHONE (yours)                                DIYA SERVER (Node + MongoDB)
  ─────────────────────────────                ─────────────────────────────
  Diary text, moods, tags  ── never sent ──✗   ·
- "I lit my diya on 2026-12-05 (mood 4)"  ───▶ lit_days(user_id, day, mood)
+ "I lit my diya on 2026-12-05 (mood 4)"  ───▶ litDays { userId, day, mood }
                                               only you + your buddy can read (checked in every route)
- Friend's lit days   ◀─── GET /v1/pair ─────── pair_members, users(name)
+ Friend's lit days   ◀─── GET /v1/pair ─────── pairs { members }, users { name }
 ```
 
 - The **server never stores diary text**. It only stores which day each person lit their diya (+ optional mood).
@@ -44,16 +44,20 @@ diya/
 - **Abuse limits:** 120 req/min per IP, 10/min for sign-up and invite-accept, 20/min + 80/day for AI, 2 nudges/day.
 - **Delete account** (`DELETE /v1/me`) removes everything server-side (store requirement).
 
-## Data model
+## Data model (MongoDB collections)
 
-| Table | Purpose |
-|---|---|
-| `users(id, name)` | Account + display name your buddy sees |
-| `pairs(id)` + `pair_members(pair_id, user_id unique)` | One jodi per user in v1 (drop the unique for groups later) |
-| `invites(code, inviter, expires_at, used_by)` | `DIYA-XXXX` codes, valid for 14 days |
-| `lit_days(user_id, day, mood)` | The only streak data. Realtime-enabled |
-| `refills(pair_id, day)` | Oil refills (1 per pair per week, enforced in `use_refill`) |
-| `push_tokens`, `nudges` | Push delivery + nudge rate limit (2 / day) |
+| Collection | Shape | Rule enforced by the database |
+|---|---|---|
+| `users` | `{ _id: uuid, name, createdAt, lastSeen }` | |
+| `litDays` | `{ _id: "user\|day", userId, day, mood }` | one doc per user per day (`_id`) |
+| `pairs` | `{ _id, members: [a, b] }` | **unique index on `members`** → one buddy per user |
+| `invites` | `{ _id: "DIYA-XXXX", inviter, usedBy, expiresAt }` | `updateOne({usedBy: null})` → a code works once; TTL cleanup |
+| `refills` | `{ _id: "pair\|2026-W50", pairId, day }` | `_id` → one refill per pair per ISO week |
+| `pushTokens` | `{ _id: token, userId }` | |
+| `nudges` | `{ pairId, fromUser, createdAt }` | TTL 2 days |
+| `aiUsage` | `{ _id: "user\|day", count }` | counts only, TTL 3 days |
+
+Indexes are created on startup (`repo.init()`), so there are no migration scripts.
 
 ## Key flows
 
@@ -108,11 +112,11 @@ diya/
 3. **Encrypted backup:** optional E2E-encrypted backup blob (key derived on the phone) uploaded to the server, so diaries survive a phone change.
 4. **Live buddy updates:** a push (or Server-Sent Events) when the buddy lights their diya.
 5. **App Links / Universal Links:** host `/.well-known/assetlinks.json` and `apple-app-site-association` on diya.app (Next.js `public/.well-known/`).
-6. **Backups:** daily `pg_dump` of the Postgres volume (e.g. a cron container), kept off-server.
+6. **Backups:** daily `mongodump` (or Atlas automated backups), kept off-server.
 6. **Voice entry:** on-device speech-to-text (`expo-speech-recognition`), kept on the device.
 7. **Analytics:** PostHog with no entry content, ever.
 
 ## Scaling notes
-- Hot path = `lit_days` upsert (one row per user per day): trivial for Postgres even at millions of users.
-- Partner reads are indexed by primary key `(user_id, day)`.
+- Hot path = `litDays` upsert (one doc per user per day): trivial for MongoDB even at millions of users.
+- Buddy reads use the `{userId, day}` index; pair lookups use the `members` index.
 - The API is stateless (JWT), so you can run several copies behind a load balancer; Expo Push batches up to 100 messages per request.

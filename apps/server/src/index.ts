@@ -1,17 +1,15 @@
 import { geminiGenerate } from './ai.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
-import { migrate, pgDb } from './db.js';
 import { expoPush } from './push.js';
+import { mongoRepo } from './repo-mongo.js';
 
 const config = loadConfig();
-const db = pgDb(config.DATABASE_URL, config.DB_SSL === 'true');
-
-const applied = await migrate(db);
-if (applied.length) console.log(`migrations applied: ${applied.join(', ')}`);
+const repo = await mongoRepo(config.MONGODB_URI, config.MONGODB_DB);
+await repo.init(); // creates indexes (safe to run on every start)
 
 const app = await buildApp({
-  db,
+  repo,
   config,
   ai: config.GEMINI_API_KEY ? geminiGenerate(config.GEMINI_API_KEY, config.GEMINI_MODEL) : undefined,
   push: expoPush,
@@ -19,7 +17,7 @@ const app = await buildApp({
 
 const shutdown = async () => {
   await app.close();
-  await db.close();
+  await repo.close();
   process.exit(0);
 };
 process.on('SIGTERM', shutdown);

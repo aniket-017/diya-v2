@@ -17,7 +17,6 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/server/dist ./dist
-COPY --from=build /app/apps/server/migrations ./migrations
 COPY apps/server/package.json ./
 USER node
 EXPOSE 8080

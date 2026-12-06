@@ -7,7 +7,7 @@ Each morning you get **a note from last night's you** before your first scroll.
 - `apps/mobile`: the Android + iOS app (Expo)
 - `apps/web`: website (landing + invite links) (Next.js)
 - `packages/core`: shared streak logic, types, brand colours
-- `apps/server`: **Diya API (Node 22 + Fastify + PostgreSQL)**: accounts, buddy pairing, nudges, AI proxy
+- `apps/server`: **Diya API (Node 22 + Fastify + MongoDB)**: accounts, buddy pairing, nudges, AI proxy
 - `docs/ARCHITECTURE.md`: how it all fits together
 
 ## Run the app on your phone (5 minutes)
@@ -72,26 +72,26 @@ Text sent to AI is processed and discarded: it's never stored and never used for
 
 **Local development**
 ```bash
-# 1. Postgres (Docker is easiest)
-docker run -d --name diya-pg -e POSTGRES_USER=diya -e POSTGRES_PASSWORD=diya -e POSTGRES_DB=diya -p 5432:5432 postgres:17-alpine
+# 1. MongoDB: Docker is easiest (or install MongoDB Community, or use a free Atlas cluster)
+docker run -d --name diya-mongo -p 27017:27017 mongo:8
 # 2. Config
 cp apps/server/.env.example apps/server/.env      # set JWT_SECRET (and GEMINI_API_KEY for AI)
-# 3. Run (migrations apply automatically on start)
+# 3. Run (indexes are created automatically on start)
 npm run server                                     # http://localhost:8080/health
 ```
-No Docker? `npx tsx apps/server/test/dev-memory-server.ts` runs the real API on an in-memory Postgres (data resets on restart, fake AI).
+No MongoDB yet? `npm run dev:memory -w server` runs the real API with an in-memory database (data resets on restart, fake AI).
 
 Point the app at it with `apps/mobile/.env` → `EXPO_PUBLIC_API_URL=http://<your-laptop-IP>:8080` (your phone can't reach "localhost").
 
 **Production (any Linux server / VPS)**
 ```bash
 git clone <your repo> diya && cd diya
-cp apps/server/.env.example .env      # set JWT_SECRET, POSTGRES_PASSWORD, GEMINI_API_KEY, CORS_ORIGINS
-docker compose up -d --build          # Postgres 17 + API on port 8080
+cp apps/server/.env.example .env      # set JWT_SECRET, MONGO_PASSWORD, GEMINI_API_KEY, CORS_ORIGINS
+docker compose up -d --build          # MongoDB 8 + API on port 8080
 ```
 Put HTTPS in front (Caddy is simplest: `api.diya.app { reverse_proxy localhost:8080 }`), then build the app with `EXPO_PUBLIC_API_URL=https://api.diya.app`.
 
-Also works on Railway / Render / Fly.io: deploy `apps/server/Dockerfile` (build context = repo root), add a managed Postgres, set the same env vars (`DB_SSL=true` for most managed databases).
+Also works on Railway / Render / Fly.io: deploy `apps/server/Dockerfile` (build context = repo root) and use **MongoDB Atlas** (free tier is fine to start): set `MONGODB_URI` to the Atlas connection string and allow your server's IP in Atlas → Network Access.
 
 **API overview** (all under `/v1`, JSON, `Authorization: Bearer <token>`)
 | Method | Path | What |
@@ -119,5 +119,6 @@ npx eas-cli@latest build --platform ios       # needs an Apple Developer account
 
 ```bash
 npm run typecheck
-npm test          # core logic + 13 API tests on a real (in-memory) Postgres
+npm test                                  # core logic + 14 API tests (in-memory database)
+npm run test:mongo -w server              # the same 14 API tests against your local MongoDB
 ```
