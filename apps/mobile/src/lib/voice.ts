@@ -1,5 +1,20 @@
 import { useCallback, useRef, useState } from 'react';
-import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+
+type SpeechMod = typeof import('expo-speech-recognition');
+
+/** null in Expo Go / builds without the native module linked. */
+let ExpoSpeechRecognitionModule: SpeechMod['ExpoSpeechRecognitionModule'] | null = null;
+let useSpeechRecognitionEvent: SpeechMod['useSpeechRecognitionEvent'] = (() => {}) as SpeechMod['useSpeechRecognitionEvent'];
+
+try {
+  // Static import throws if the native module isn't in this binary (Expo Go).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const mod = require('expo-speech-recognition') as SpeechMod;
+  ExpoSpeechRecognitionModule = mod.ExpoSpeechRecognitionModule;
+  useSpeechRecognitionEvent = mod.useSpeechRecognitionEvent;
+} catch {
+  ExpoSpeechRecognitionModule = null;
+}
 
 /**
  * Voice typing. On-device speech recognition where available (Android / iOS),
@@ -40,6 +55,10 @@ export function useVoice(onFinal: (text: string) => void, lang = 'en-IN') {
 
   const start = useCallback(async () => {
     setError(null);
+    if (!ExpoSpeechRecognitionModule) {
+      setError('Voice needs a development build (not Expo Go).');
+      return;
+    }
     try {
       if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
         setError('Voice typing isn’t available on this device.');
@@ -60,7 +79,7 @@ export function useVoice(onFinal: (text: string) => void, lang = 'en-IN') {
 
   const stop = useCallback(() => {
     try {
-      ExpoSpeechRecognitionModule.stop();
+      ExpoSpeechRecognitionModule?.stop();
     } catch {}
   }, []);
 

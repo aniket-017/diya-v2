@@ -41,6 +41,12 @@ export default function RootLayout() {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
+  // Never leave users on a blank splash if fonts/storage hang (common in Expo Go).
+  useEffect(() => {
+    const t = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 4000);
+    return () => clearTimeout(t);
+  }, []);
+
   // Keep the native app lock in sync with the diary state.
   useEffect(() => {
     if (!hydrated) return;
