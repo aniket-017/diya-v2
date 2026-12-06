@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -9,6 +10,7 @@ import { Diya } from '@/components/diya';
 import { Backdrop, Button, Card, T } from '@/components/ui';
 import { img } from '@/lib/assets';
 import { useToday } from '@/lib/derived';
+import { lauReply } from '@/lib/ai';
 import { native } from '@/lib/lock';
 import { useStore } from '@/lib/store';
 import { C, F, MAX_W } from '@/theme';
@@ -22,6 +24,24 @@ export default function Lit() {
   const appLabel = lock.apps.find((a) => a.package === app)?.label;
   const milestone = (MILESTONES as readonly number[]).includes(t.streak);
   const first = t.tomorrowPlan[0];
+  const name = useStore((s) => s.name);
+  const reply = useStore((s) => s.replies[t.today]);
+  const setReply = useStore((s) => s.setReply);
+
+  // Lau writes back once per night (AI when on, kind offline reply otherwise)
+  useEffect(() => {
+    const entry = t.todaysEntries[0];
+    if (reply || !entry) return;
+    lauReply({
+      name,
+      entry: entry.text,
+      mood: entry.mood,
+      done: t.doneCount,
+      planned: t.plan.length,
+      tomorrow: t.tomorrowPlan.map((x) => x.title),
+    }).then((r) => setReply(t.today, { reply: r.reply, question: r.question }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const share = () =>
     Share.share({
@@ -33,7 +53,7 @@ export default function Lit() {
       <Backdrop />
       <View style={[styles.wrap, { paddingTop: insets.top + 30, paddingBottom: insets.bottom + 20 }]}>
         <View style={styles.center}>
-          <Diya source={milestone ? img.cheer : img.celebrate} size={220} pop />
+          <Diya source={milestone ? img.cheer : img.celebrate} size={reply ? 150 : 200} pop />
           <Animated.View entering={FadeInDown.delay(350).duration(500)} style={{ alignItems: 'center' }}>
             <T v="label" style={{ color: C.flame, marginTop: 18 }}>
               Your diya is lit
@@ -46,9 +66,27 @@ export default function Lit() {
               {milestone ? 'A milestone. Look at that glow!' : 'Tomorrow is already decided.'}
             </T>
           </Animated.View>
+          {reply ? (
+            <Animated.View entering={FadeInDown.duration(500)} style={{ alignSelf: 'stretch' }}>
+              <Card style={styles.reply}>
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <Diya source={img.content} size={40} lit={false} />
+                  <View style={{ flex: 1 }}>
+                    <T style={styles.lau}>Lau</T>
+                    <T v="body" style={{ marginTop: 2, fontSize: 14.5, lineHeight: 21 }}>
+                      {reply.reply}
+                    </T>
+                    <T v="caption" style={{ marginTop: 8, color: C.flame }}>
+                      Tomorrow night: {reply.question}
+                    </T>
+                  </View>
+                </View>
+              </Card>
+            </Animated.View>
+          ) : null}
           {t.tomorrowPlan.length ? (
             <Animated.View entering={FadeInDown.delay(550).duration(500)} style={{ alignSelf: 'stretch' }}>
-              <Card style={{ marginTop: 22 }}>
+              <Card style={{ marginTop: 12 }}>
                 <T v="label" style={{ marginBottom: 8 }}>
                   Tomorrow
                 </T>
@@ -87,8 +125,10 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.night },
   wrap: { flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center', paddingHorizontal: 24 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  big: { fontFamily: F.display, fontSize: 48, lineHeight: 56, color: C.text, marginVertical: 4 },
+  big: { fontFamily: F.display, fontSize: 42, lineHeight: 50, color: C.text, marginVertical: 2 },
   row: { flexDirection: 'row', gap: 14, paddingVertical: 6 },
+  reply: { marginTop: 18, padding: 14, borderColor: 'rgba(255,178,44,0.25)', backgroundColor: 'rgba(255,178,44,0.06)' },
+  lau: { fontFamily: F.bold, fontSize: 13, color: C.flame },
   time: { fontFamily: F.semibold, fontSize: 14, color: C.flame, width: 72 },
   title: { fontFamily: F.medium, fontSize: 15, color: C.text, flex: 1 },
 });

@@ -54,7 +54,26 @@ developer.apple.com/contact/request/family-controls-distribution as early as pos
 npm run web          # http://localhost:3000   (invite page: /i/DIYA-TEST)
 ```
 
-## Turn on the backend (when you're ready to pair real friends)
+## Voice typing
+Tap any 🎤 mic: in tonight's reflection, or **Speak your plan** ("gym at 7, client call at 11 for an hour, call Mom in the evening") → timed tasks.
+Uses on-device speech recognition (`expo-speech-recognition`, language `en-IN`, which handles Hinglish well). Like the lock, it needs a development build (not Expo Go). In the web preview it uses Chrome's speech API.
+
+## AI assist (Gemini)
+Switch it on in **Me → AI assist**. Features:
+- **Speak your plan → timed tasks** (AI; offline it uses the built-in parser in `packages/core/src/parse.ts`)
+- **Tidy** a rambling voice note into a clean diary line + suggested mood
+- **Lau replies** after each ritual, and asks one question that becomes tomorrow night's prompt (offline: a kind built-in reply)
+- **CEO coach** insight on the Week tab
+
+The Gemini key lives **only on the server** (Supabase edge function `ai`), never in the app:
+```bash
+npx supabase secrets set GEMINI_API_KEY=your-key            # from aistudio.google.com
+npx supabase secrets set GEMINI_MODEL=gemini-3.8-flash      # optional
+npx supabase functions deploy ai
+```
+Text sent to AI is processed and discarded: it's never stored and never used for training. There's a limit of 80 AI calls per user per day.
+
+## Turn on the backend (pairing + AI)
 
 1. Create a free project at [supabase.com](https://supabase.com) and enable **Anonymous sign-ins** (Auth → Providers).
 2. Install the CLI and push the schema + functions:
@@ -62,7 +81,7 @@ npm run web          # http://localhost:3000   (invite page: /i/DIYA-TEST)
    npx supabase login
    npx supabase link --project-ref <your-project-ref>
    npx supabase db push
-   npx supabase functions deploy invite-create invite-accept nudge
+   npx supabase functions deploy invite-create invite-accept nudge ai
    ```
 3. Copy `apps/mobile/.env.example` to `apps/mobile/.env` and fill in your project URL + anon key.
 

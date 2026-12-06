@@ -4,11 +4,15 @@ import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInRight } from 'react-native-reanimated';
-import { addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood } from '@diya/core';
+import { addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
 
 import { MoodPicker } from '@/components/mood-picker';
+import { SpeakPlan } from '@/components/speak-plan';
+import { VoiceButton } from '@/components/voice-button';
+import { aiOnline, tidyReflection } from '@/lib/ai';
 import { PlanRow } from '@/components/plan-row';
 import { Backdrop, Button, T } from '@/components/ui';
+import { ActivityIndicator } from 'react-native';
 import { useToday } from '@/lib/derived';
 import { haptic, scheduleTaskAlerts } from '@/lib/device';
 import { promptOfDay } from '@/lib/prompts';
@@ -31,6 +35,8 @@ export default function Ritual() {
   const toggleTask = useStore((s) => s.toggleTask);
   const completeRitual = useStore((s) => s.completeRitual);
   const taskAlerts = useStore((s) => s.taskAlerts);
+  // Lau's question from last night becomes tonight's prompt
+  const lastQuestion = useStore((s) => s.replies[addDays(t.today, -1)]?.question);
 
   const [step, setStep] = useState(0);
   const [mood, setMood] = useState<Mood | null>(null);
@@ -43,6 +49,28 @@ export default function Ritual() {
       : [{ title: '', startMinute: DEFAULT_TIMES[0], durationMin: 60 }],
   );
   const [openRow, setOpenRow] = useState<number | null>(null);
+  const [partial, setPartial] = useState('');
+  const [tidying, setTidying] = useState(false);
+
+  const appendSpoken = (said: string) => setText((prev) => (prev ? `${prev.trimEnd()} ${said}` : said));
+
+  const tidy = async () => {
+    setTidying(true);
+    const r = await tidyReflection(text);
+    setTidying(false);
+    if (r) {
+      haptic.success();
+      setText(r.text);
+      if (!mood && r.mood) setMood(r.mood);
+    }
+  };
+
+  const addParsed = (tasks: ParsedTask[]) => {
+    const keep = plan.filter((p) => p.title.trim());
+    const merged = [...keep, ...tasks.filter((x) => !keep.some((k) => k.title.toLowerCase() === x.title.toLowerCase()))];
+    setPlan(merged.slice(0, MAX_TASKS));
+    setOpenRow(null);
+  };
 
   const undone = t.plan.filter((x) => !x.done);
   const tomorrowLabel = new Date(Date.now() + 86400000).toLocaleDateString(undefined, { weekday: 'long' });
@@ -106,19 +134,25 @@ export default function Ritual() {
               </View>
               <View style={styles.box}>
                 <TextInput
-                  value={text}
+                  value={partial ? `${text}${text ? ' ' : ''}${partial}` : text}
                   onChangeText={setText}
-                  placeholder={promptOfDay()}
+                  placeholder={lastQuestion ?? promptOfDay()}
                   placeholderTextColor={C.dim}
                   multiline
                   maxLength={600}
                   style={styles.input}
                 />
-                <View style={styles.hint}>
-                  <Ionicons name="mic-outline" size={15} color={C.dim} />
-                  <T v="caption" style={{ fontSize: 12 }}>
-                    One honest line is enough. Tap your keyboard’s mic to speak.
+                <View style={styles.boxFoot}>
+                  <T v="caption" style={{ fontSize: 12, flex: 1 }}>
+                    {lastQuestion ? 'Lau asked you this last night 🪔' : 'One honest line is enough. Or tap the mic and just talk.'}
                   </T>
+                  {aiOnline() && text.trim().length > 40 ? (
+                    <Pressable onPress={tidy} disabled={tidying} style={styles.tidy} accessibilityLabel="Tidy with AI">
+                      {tidying ? <ActivityIndicator size="small" color={C.flame} /> : <Ionicons name="sparkles" size={14} color={C.flame} />}
+                      <T style={styles.tidyTxt}>Tidy</T>
+                    </Pressable>
+                  ) : null}
+                  <VoiceButton onText={appendSpoken} onPartial={setPartial} size={42} />
                 </View>
               </View>
               <View style={styles.tags}>
@@ -190,7 +224,10 @@ export default function Ritual() {
               <T v="caption" style={{ marginTop: 6 }}>
                 Start with your top {MAX_TOP}, each with a time. Add more if you need. CEOs decide the night before.
               </T>
-              <View style={{ gap: 10, marginTop: 18 }}>
+              <View style={{ marginTop: 18 }}>
+                <SpeakPlan onTasks={addParsed} />
+              </View>
+              <View style={{ gap: 10, marginTop: 14 }}>
                 {plan.map((p, i) => (
                   <PlanRow
                     key={i}
@@ -252,7 +289,9 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 30, width: '100%', maxWidth: MAX_W, alignSelf: 'center' },
   box: { marginTop: 18, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', padding: 18 },
   input: { minHeight: 110, color: C.text, fontFamily: F.serif, fontSize: 19, lineHeight: 28, textAlignVertical: 'top', outlineStyle: 'none' as never },
-  hint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  boxFoot: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  tidy: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 34, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,178,44,0.45)' },
+  tidyTxt: { fontFamily: F.semibold, fontSize: 13, color: C.flame },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
   tagOn: { borderColor: 'rgba(255,178,44,0.55)', backgroundColor: 'rgba(255,178,44,0.1)' },

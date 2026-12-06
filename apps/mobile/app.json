@@ -11,7 +11,9 @@
     "ios": {
       "bundleIdentifier": "app.diya.diary",
       "supportsTablet": false,
-      "associatedDomains": ["applinks:diya.app"],
+      "associatedDomains": [
+        "applinks:diya.app"
+      ],
       "infoPlist": {
         "NSFaceIDUsageDescription": "Diya uses Face ID to keep your diary private."
       }
@@ -27,8 +29,17 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "diya.app", "pathPrefix": "/i/" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "diya.app",
+              "pathPrefix": "/i/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "predictiveBackGestureEnabled": false
@@ -41,15 +52,41 @@
       "expo-router",
       "expo-font",
       "expo-secure-store",
-      ["expo-local-authentication", { "faceIDPermission": "Diya uses Face ID to keep your diary private." }],
-      ["expo-notifications", { "color": "#FFB22C" }],
-      ["expo-sqlite", { "useSQLCipher": true }],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Diya uses Face ID to keep your diary private."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FFB22C"
+        }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
       [
         "expo-splash-screen",
         {
           "backgroundColor": "#110E24",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 180
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Diya uses the microphone so you can speak your diary and your plan.",
+          "speechRecognitionPermission": "Diya turns your voice into text for your diary and plan.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts"
+          ]
         }
       ]
     ],

@@ -79,8 +79,20 @@ diya/
 - **Play Store:** Accessibility use must be declared in the Play Console (Accessibility API declaration + a video) and shown in an in-app prominent disclosure before enabling (done in `lock-setup.tsx`). The service reads no window content (`canRetrieveWindowContent=false`).
 - **iOS:** FamilyControls + ManagedSettings shield + DeviceActivity extension, after Apple grants the entitlement. Until then: Shortcuts automation guide.
 
+## AI assist
+```
+ app (lib/ai.ts) ──supabase.functions.invoke('ai', {action, payload})──▶ edge fn `ai` ──▶ Gemini generateContent
+                                                                         (JSON-schema structured output)
+```
+- Actions: `plan` (speech → tasks), `tidy` (voice note → clean entry + mood), `reply` (Lau's reply + tomorrow's question), `week` (coach insight).
+- Opt-in (Me → AI assist) with a consent dialog. The key is a server secret. Content is never written to the DB; `ai_usage` counts calls only (80/day).
+- Every action has an offline fallback, so the app never depends on AI being up.
+
+## Voice
+`expo-speech-recognition` (`lib/voice.ts`, `components/voice-button.tsx`): interim results while speaking, `en-IN` locale, works on Android/iOS (dev build) and the web.
+
 ## CEO plan
-- `Task { day, title, startMinute, durationMin, done, doneAt, carriedFrom }`, max 3 per day.
+- `Task { day, title, startMinute, durationMin, done, doneAt, carriedFrom }`. The first 3 are priorities, max 12 per day. Editable any time (Edit button / long-press).
 - Local notification at each task's start time; nightly reminder 15 min before the lock.
 - `weekReport()` → completion %, on-time %, nights lit, best day, average mood, "keeps slipping".
 

@@ -80,6 +80,16 @@ export const api = {
     await c.rpc('use_refill', { p_pair: pairId, p_day: day });
   },
 
+  /** AI assist via the `ai` edge function (Gemini). The API key lives only on the server. */
+  async ai(action: string, payload: unknown) {
+    const c = sb();
+    if (!c) throw new Error('Backend not configured');
+    await ensureSession(c);
+    const { data, error } = await c.functions.invoke('ai', { body: { action, payload } });
+    if (error) throw error;
+    return data;
+  },
+
   async savePushToken(token: string) {
     const c = sb();
     if (!c) return;

@@ -7,6 +7,7 @@ import { minuteLabel } from '@diya/core';
 
 import { Card, Screen, T } from '@/components/ui';
 import { img } from '@/lib/assets';
+import { api } from '@/lib/api';
 import { cancelReminder, scheduleReminder } from '@/lib/device';
 import { useToday } from '@/lib/derived';
 import { useStore } from '@/lib/store';
@@ -79,13 +80,51 @@ export default function Me() {
       </Card>
 
       <T v="label" style={styles.section}>
+        AI assist
+      </T>
+      <Card style={styles.group}>
+        <Row
+          icon="sparkles-outline"
+          title="AI assist (Lau)"
+          sub={
+            api.enabled()
+              ? 'Speak your plan, tidy voice notes, replies & weekly coach. Text is processed, never stored or used for training.'
+              : 'Turns on once the Diya server is connected. Offline, Diya still parses spoken plans on your phone.'
+          }
+        >
+          <Switch
+            value={s.aiEnabled}
+            onValueChange={(on) => {
+              if (!on) return s.setAiEnabled(false);
+              const go = () => s.setAiEnabled(true);
+              if (Platform.OS === 'web') return go();
+              Alert.alert(
+                'Turn on AI assist?',
+                'When you use an AI feature, that text is sent securely to Diya’s server and Google Gemini to process, then discarded. It is never stored and never used to train AI. Everything else stays on your phone.',
+                [
+                  { text: 'Not now', style: 'cancel' },
+                  { text: 'Turn on', onPress: go },
+                ],
+              );
+            }}
+            trackColor={{ true: C.flame, false: 'rgba(255,255,255,0.15)' }}
+            thumbColor="#fff"
+          />
+        </Row>
+      </Card>
+
+      <T v="label" style={styles.section}>
         Privacy
       </T>
       <Card style={styles.group}>
         <Row icon="finger-print" title="Lock Diya itself" sub="Fingerprint / Face / PIN">
           <Switch value={s.appLock} onValueChange={s.setAppLock} trackColor={{ true: C.flame, false: 'rgba(255,255,255,0.15)' }} thumbColor="#fff" />
         </Row>
-        <Row icon="shield-checkmark-outline" title="Your diary stays on this phone" sub="No one else can read it. Ever." />
+        <Row
+          icon="shield-checkmark-outline"
+          title="Your diary stays on this phone"
+          sub={s.aiEnabled ? 'Only text you send to an AI feature leaves it, and it’s never stored.' : 'No one else can read it. Ever.'}
+        />
       </Card>
 
       <T v="label" style={styles.section}>

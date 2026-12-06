@@ -1,10 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { ActivityIndicator } from 'react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { addDays, parseDay, weekReport, type Mood } from '@diya/core';
 
 import { Card, Screen, T } from '@/components/ui';
+import { aiOnline, weekInsight } from '@/lib/ai';
 import { img, moodImg } from '@/lib/assets';
 import { useToday } from '@/lib/derived';
 import { useStore } from '@/lib/store';
@@ -31,6 +34,15 @@ export default function Report() {
           ? 'Solid week. More than half of your plans became real.'
           : 'A slow week, and that’s honest data. Plan smaller tomorrow.';
   const maxPlanned = Math.max(3, ...r.days.map((d) => d.planned));
+  const [insight, setInsight] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const askInsight = async () => {
+    setBusy(true);
+    const lines = entries.filter((e) => e.day >= r.start && e.day <= r.end).map((e) => e.text);
+    const res = await weekInsight(r, lines);
+    setBusy(false);
+    if (res) setInsight({ ...insight, [r.week]: res });
+  };
 
   return (
     <Screen>
@@ -61,6 +73,36 @@ export default function Report() {
       <T v="serif" style={styles.verdict}>
         {verdict}
       </T>
+
+      {/* AI coach */}
+      {insight[r.week] ? (
+        <Card style={styles.ai}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <Ionicons name="sparkles" size={16} color={C.flame} />
+            <T v="label" style={{ color: C.flame }}>
+              Your CEO coach
+            </T>
+          </View>
+          <T v="body" style={{ lineHeight: 23 }}>
+            {insight[r.week]}
+          </T>
+        </Card>
+      ) : r.planned > 0 ? (
+        <Pressable onPress={aiOnline() ? askInsight : () => router.push('/me')} style={styles.ai}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            {busy ? <ActivityIndicator color={C.flame} /> : <Ionicons name="sparkles" size={18} color={C.flame} />}
+            <View style={{ flex: 1 }}>
+              <T v="h2" style={{ fontSize: 15 }}>
+                {busy ? 'Reading your week…' : 'Get my CEO coach insight'}
+              </T>
+              <T v="caption" style={{ marginTop: 2 }}>
+                {aiOnline() ? 'AI reads this week’s numbers and lines' : 'Turn on AI assist in Me to use this'}
+              </T>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.dim} />
+          </View>
+        </Pressable>
+      ) : null}
 
       {/* Bars */}
       <Card>
@@ -140,6 +182,7 @@ export default function Report() {
 }
 
 const styles = StyleSheet.create({
+  ai: { marginBottom: 12, padding: 16, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,178,44,0.3)', backgroundColor: 'rgba(255,178,44,0.06)' },
   weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 14 },
   nav: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
   headline: { flexDirection: 'row', alignItems: 'center' },

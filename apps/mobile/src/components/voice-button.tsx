@@ -1,0 +1,55 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, cancelAnimation } from 'react-native-reanimated';
+
+import { haptic } from '@/lib/device';
+import { useVoice } from '@/lib/voice';
+import { C, F } from '@/theme';
+
+/** Round mic button with a pulsing ring while listening. Calls `onText` with each finished phrase. */
+export function VoiceButton({ onText, onPartial, size = 44, label }: { onText: (t: string) => void; onPartial?: (t: string) => void; size?: number; label?: string }) {
+  const v = useVoice(onText);
+  const pulse = useSharedValue(0);
+
+  useEffect(() => {
+    onPartial?.(v.partial);
+  }, [v.partial, onPartial]);
+
+  useEffect(() => {
+    if (v.listening) pulse.value = withRepeat(withTiming(1, { duration: 900 }), -1, true);
+    else {
+      cancelAnimation(pulse);
+      pulse.value = 0;
+    }
+  }, [v.listening, pulse]);
+
+  const ring = useAnimatedStyle(() => ({ opacity: 0.15 + pulse.value * 0.35, transform: [{ scale: 1 + pulse.value * 0.35 }] }));
+
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={v.listening ? 'Stop voice typing' : 'Start voice typing'}
+        onPress={() => {
+          haptic.tap();
+          v.toggle();
+        }}
+        style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: size / 2, backgroundColor: C.flame }, ring]} />
+        <View style={[styles.btn, { width: size, height: size, borderRadius: size / 2 }, v.listening && { backgroundColor: C.flame }]}>
+          <Ionicons name={v.listening ? 'stop' : 'mic'} size={size * 0.45} color={v.listening ? '#2A1606' : C.flame} />
+        </View>
+      </Pressable>
+      {label ? <Text style={styles.label}>{v.listening ? 'Listening…' : label}</Text> : null}
+      {v.error ? <Text style={styles.err}>{v.error}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  btn: { backgroundColor: 'rgba(255,178,44,0.14)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.45)', alignItems: 'center', justifyContent: 'center' },
+  label: { fontFamily: F.medium, fontSize: 11.5, color: C.muted, marginTop: 6 },
+  err: { fontFamily: F.regular, fontSize: 11.5, color: '#FF9C8A', marginTop: 4, textAlign: 'center', maxWidth: 220 },
+});

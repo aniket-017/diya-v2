@@ -45,10 +45,12 @@ export function DayTimeline({
   tasks,
   minute,
   onToggle,
+  onEdit,
 }: {
   tasks: Task[];
   minute: number;
   onToggle: (id: string) => void;
+  onEdit?: () => void;
 }) {
   const first = tasks.length
     ? Math.min(...tasks.map((t) => t.startMinute))
@@ -102,6 +104,8 @@ export function DayTimeline({
                   haptic.tap();
                   onToggle(t.id);
                 }}
+                onLongPress={onEdit}
+                delayLongPress={350}
                 style={[
                   styles.block,
                   narrow && { paddingHorizontal: 8, gap: 6 },

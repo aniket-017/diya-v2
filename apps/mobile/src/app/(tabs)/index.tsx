@@ -78,9 +78,20 @@ export default function Today() {
           Today’s plan
         </T>
         {t.plan.length ? (
-          <T v="caption">
-            {t.doneCount} of {t.plan.length} done
-          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <T v="caption">
+              {t.doneCount} of {t.plan.length} done
+            </T>
+            <Pressable
+              onPress={() => router.push({ pathname: '/plan', params: { which: 'today' } })}
+              style={styles.edit}
+              accessibilityRole="button"
+              accessibilityLabel="Edit today’s plan"
+            >
+              <Ionicons name="create-outline" size={15} color={C.flame} />
+              <T style={styles.editTxt}>Edit</T>
+            </Pressable>
+          </View>
         ) : null}
       </View>
 
@@ -100,8 +111,16 @@ export default function Today() {
             </View>
           ) : null}
           <Card style={{ paddingVertical: 16, paddingRight: 14, paddingLeft: 12 }}>
-            <DayTimeline tasks={t.plan} minute={t.minute} onToggle={toggleTask} />
+            <DayTimeline
+              tasks={t.plan}
+              minute={t.minute}
+              onToggle={toggleTask}
+              onEdit={() => router.push({ pathname: '/plan', params: { which: 'today' } })}
+            />
           </Card>
+          <T v="caption" style={{ textAlign: 'center', marginTop: 8, fontSize: 12 }}>
+            Tap to tick off · long-press to edit
+          </T>
         </>
       ) : (
         <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
@@ -169,6 +188,8 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   nextTxt: { fontFamily: F.semibold, fontSize: 13, color: C.flame, flexShrink: 1 },
+  edit: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.1)' },
+  editTxt: { fontFamily: F.semibold, fontSize: 13, color: C.flame },
   setup: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   setupIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: 'rgba(255,178,44,0.1)', alignItems: 'center', justifyContent: 'center' },
 });

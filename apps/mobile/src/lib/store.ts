@@ -42,6 +42,8 @@ export interface LockSettings {
 }
 
 export interface PlanInput {
+  /** set when editing an existing task, so its done-state survives edits */
+  id?: string;
   title: string;
   startMinute: number;
   durationMin: number;
@@ -54,6 +56,10 @@ interface State {
   appLock: boolean; // biometric lock of Diya itself
   reminder: Reminder | null;
   taskAlerts: boolean;
+  /** user agreed to AI assist (text is sent for processing, never stored) */
+  aiEnabled: boolean;
+  /** Lau's replies, by ritual day */
+  replies: Record<DayKey, { reply: string; question: string }>;
   entries: Entry[];
   tasks: Task[];
   ritualDays: DayKey[];
@@ -71,6 +77,8 @@ interface State {
   setAppLock: (on: boolean) => void;
   setReminder: (r: Reminder | null) => void;
   setTaskAlerts: (on: boolean) => void;
+  setAiEnabled: (on: boolean) => void;
+  setReply: (day: DayKey, r: { reply: string; question: string }) => void;
   addEntry: (input: { text: string; mood: Mood; tags: EntryTag[]; day?: DayKey }) => Entry;
   deleteEntry: (id: string) => void;
   toggleTask: (id: string) => void;
@@ -98,6 +106,8 @@ const initial = {
   appLock: false,
   reminder: { hour: 21, minute: 45 } as Reminder | null,
   taskAlerts: true,
+  aiEnabled: false,
+  replies: {} as Record<DayKey, { reply: string; question: string }>,
   entries: [] as Entry[],
   tasks: [] as Task[],
   ritualDays: [] as DayKey[],
@@ -119,6 +129,8 @@ export const useStore = create<State>()(
       setAppLock: (appLock) => set({ appLock }),
       setReminder: (reminder) => set({ reminder }),
       setTaskAlerts: (taskAlerts) => set({ taskAlerts }),
+      setAiEnabled: (aiEnabled) => set({ aiEnabled }),
+      setReply: (day, reply) => set({ replies: { ...get().replies, [day]: reply } }),
 
       addEntry: ({ text, mood, tags, day }) => {
         const now = Date.now();
@@ -166,7 +178,7 @@ export const useStore = create<State>()(
         const next: Task[] = plan
           .filter((p) => p.title.trim())
           .map((p) => {
-            const prev = old.find((o) => o.title === p.title.trim());
+            const prev = old.find((o) => (p.id ? o.id === p.id : o.title === p.title.trim()));
             return {
               id: prev?.id ?? uid(),
               day,
@@ -262,12 +274,14 @@ export const useStore = create<State>()(
     {
       name: 'diya-store-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo }) => ({
+      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo }) => ({
         name,
         onboarded,
         appLock,
         reminder,
         taskAlerts,
+        aiEnabled,
+        replies,
         entries,
         tasks,
         ritualDays,

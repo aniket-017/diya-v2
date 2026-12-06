@@ -3,9 +3,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, MAX_TASKS, MAX_TOP, parseDay } from '@diya/core';
+import { addDays, MAX_TASKS, MAX_TOP, parseDay, type ParsedTask } from '@diya/core';
 
 import { PlanRow } from '@/components/plan-row';
+import { SpeakPlan } from '@/components/speak-plan';
 import { Backdrop, Button, T } from '@/components/ui';
 import { useToday } from '@/lib/derived';
 import { useStore, type PlanInput } from '@/lib/store';
@@ -22,10 +23,15 @@ export default function PlanEditor() {
   const startDefault = which === 'today' ? Math.min(22 * 60, Math.ceil((t.minute + 30) / 30) * 30) : 9 * 60;
   const [plan, setPlan] = useState<PlanInput[]>(
     existing.length
-      ? existing.map((x) => ({ title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, carriedFrom: x.carriedFrom }))
+      ? existing.map((x) => ({ id: x.id, title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, carriedFrom: x.carriedFrom }))
       : [{ title: '', startMinute: startDefault, durationMin: 60 }],
   );
   const [open, setOpen] = useState<number | null>(null);
+  const addParsed = (tasks: ParsedTask[]) => {
+    const keep = plan.filter((p) => p.title.trim());
+    setPlan([...keep, ...tasks.filter((x) => !keep.some((k) => k.title.toLowerCase() === x.title.toLowerCase()))].slice(0, MAX_TASKS));
+    setOpen(null);
+  };
   const label = which === 'today' ? 'today' : parseDay(day).toLocaleDateString(undefined, { weekday: 'long' });
 
   return (
@@ -42,7 +48,10 @@ export default function PlanEditor() {
           <T v="caption" style={{ marginTop: 6 }}>
             Your first {MAX_TOP} are your priorities. Give each task a time and Diya will nudge you when it starts.
           </T>
-          <View style={{ gap: 10, marginTop: 18 }}>
+          <View style={{ marginTop: 18 }}>
+            <SpeakPlan onTasks={addParsed} dayStart={startDefault} />
+          </View>
+          <View style={{ gap: 10, marginTop: 14 }}>
             {plan.map((p, i) => (
               <PlanRow
                 key={i}
