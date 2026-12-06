@@ -21,7 +21,7 @@ import { C, F, MAX_W } from '@/theme';
 
 const PAGES = [
   { image: img.onboardNight, title: 'Your apps rest at night.', body: 'Instagram, YouTube… stay dark until you light your diya. It takes 60 seconds, every night.' },
-  { image: img.onboard1, title: 'Reflect. Review. Plan.', body: 'One line about today, tick what you finished, and set tomorrow’s top 3, each with a time.' },
+  { image: img.onboard1, title: 'Reflect. Review. Plan.', body: 'One line about today, tick what you finished, and plan tomorrow: your top 3 first, each with a time.' },
   { image: img.onboard2, title: 'Wake up with a plan.', body: 'Each morning, a note from last night’s you. Read it, tap “I’m on it”, and your day unlocks.' },
 ];
 

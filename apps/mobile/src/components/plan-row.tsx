@@ -9,7 +9,7 @@ import { C, F } from '@/theme';
 
 const SLOTS = Array.from({ length: (23 - 5) * 2 + 1 }, (_, i) => 5 * 60 + i * 30); // 5:00 am … 11:00 pm
 
-/** One of tomorrow's top 3: what + when + how long. */
+/** One planned task: what + when + how long. The first 3 are the day's priorities. */
 export function PlanRow({
   index,
   value,
@@ -36,13 +36,13 @@ export function PlanRow({
   return (
     <View style={[styles.card, open && styles.cardOpen]}>
       <View style={styles.row}>
-        <View style={styles.num}>
-          <Text style={styles.numTxt}>{index + 1}</Text>
+        <View style={[styles.num, index >= 3 && styles.numExtra]}>
+          <Text style={[styles.numTxt, index >= 3 && { color: C.muted }]}>{index + 1}</Text>
         </View>
         <TextInput
           value={value.title}
           onChangeText={(title) => onChange({ ...value, title })}
-          placeholder={['Most important thing', 'Second priority', 'One more win'][index]}
+          placeholder={['Most important thing', 'Second priority', 'One more win'][index] ?? 'Another task'}
           placeholderTextColor={C.dim}
           maxLength={60}
           style={styles.input}
@@ -111,6 +111,7 @@ const styles = StyleSheet.create({
   cardOpen: { borderColor: 'rgba(255,178,44,0.4)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   num: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,178,44,0.15)', alignItems: 'center', justifyContent: 'center' },
+  numExtra: { backgroundColor: 'rgba(255,255,255,0.08)' },
   numTxt: { fontFamily: F.bold, fontSize: 13, color: C.flame },
   input: { flex: 1, minWidth: 0, fontFamily: F.semibold, fontSize: 16, color: C.text, paddingVertical: 4, outlineStyle: 'none' as never },
   carried: { fontFamily: F.regular, fontSize: 11.5, color: C.dim, marginLeft: 36, marginTop: 2 },

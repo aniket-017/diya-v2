@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInRight } from 'react-native-reanimated';
-import { addDays, MAX_TOP, minuteLabel, type EntryTag, type Mood } from '@diya/core';
+import { addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood } from '@diya/core';
 
 import { MoodPicker } from '@/components/mood-picker';
 import { PlanRow } from '@/components/plan-row';
@@ -23,7 +23,7 @@ const TAGS: { key: EntryTag; label: string; icon: keyof typeof Ionicons.glyphMap
 const STEPS = ['Reflect', 'Review', 'Plan'];
 const DEFAULT_TIMES = [9 * 60, 13 * 60, 18 * 60];
 
-/** The nightly 60-second ritual: Reflect → Review today → Plan tomorrow's top 3. */
+/** The nightly 60-second ritual: Reflect → Review today → Plan tomorrow (top 3 first, more if needed). */
 export default function Ritual() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ app?: string }>();
@@ -54,7 +54,7 @@ export default function Ritual() {
       .map((x) => ({ title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, carriedFrom: t.today }));
     if (carried.length) {
       const rest = plan.filter((p) => p.title.trim() && !carried.some((c) => c.title === p.title));
-      setPlan([...carried, ...rest].slice(0, MAX_TOP));
+      setPlan([...carried, ...rest].slice(0, MAX_TASKS));
     }
     setStep(2);
   };
@@ -188,7 +188,7 @@ export default function Ritual() {
             <Animated.View entering={FadeInRight.duration(250)} key="s2">
               <T v="title">Plan {tomorrowLabel}</T>
               <T v="caption" style={{ marginTop: 6 }}>
-                Your top {MAX_TOP}, each with a time. CEOs decide the night before.
+                Start with your top {MAX_TOP}, each with a time. Add more if you need. CEOs decide the night before.
               </T>
               <View style={{ gap: 10, marginTop: 18 }}>
                 {plan.map((p, i) => (
@@ -202,16 +202,16 @@ export default function Ritual() {
                     onRemove={plan.length > 1 ? () => setPlan(plan.filter((_, k) => k !== i)) : undefined}
                   />
                 ))}
-                {plan.length < MAX_TOP ? (
+                {plan.length < MAX_TASKS ? (
                   <Pressable
                     onPress={() => {
-                      setPlan([...plan, { title: '', startMinute: DEFAULT_TIMES[plan.length] ?? 18 * 60, durationMin: 60 }]);
+                      setPlan([...plan, { title: '', startMinute: DEFAULT_TIMES[plan.length] ?? Math.min(22 * 60, (plan.at(-1)?.startMinute ?? 17 * 60) + 60), durationMin: 60 }]);
                       setOpenRow(null);
                     }}
                     style={styles.add}
                   >
                     <Ionicons name="add" size={18} color={C.flame} />
-                    <T style={{ fontFamily: F.semibold, color: C.flame, fontSize: 14 }}>Add priority {plan.length + 1}</T>
+                    <T style={{ fontFamily: F.semibold, color: C.flame, fontSize: 14 }}>{plan.length < MAX_TOP ? `Add priority ${plan.length + 1}` : 'Add another task'}</T>
                   </Pressable>
                 ) : null}
               </View>

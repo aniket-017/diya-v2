@@ -23,7 +23,7 @@ export async function scheduleReminder(hour: number, minute: number, name: strin
   return true;
 }
 
-/** A gentle ping when each planned block starts (tomorrow's top 3). */
+/** A gentle ping when each planned block starts (every planned task). */
 export async function scheduleTaskAlerts(tasks: { title: string; day: string; startMinute: number }[]) {
   if (isWeb) return;
   const N = await import('expo-notifications');

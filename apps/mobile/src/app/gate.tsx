@@ -67,7 +67,7 @@ export default function Gate() {
 
           <Animated.View entering={FadeInDown.delay(300).duration(500)} style={{ marginTop: 18 }}>
             <T v="label" style={{ marginBottom: 10 }}>
-              Your top {t.plan.length} today
+              {t.plan.length <= 3 ? `Your top ${t.plan.length} today` : `Your ${t.plan.length} tasks today`}
             </T>
             {t.plan.map((x, i) => (
               <View key={x.id} style={styles.task}>
@@ -110,7 +110,7 @@ export default function Gate() {
             {label} is resting 🌙
           </T>
           <T v="body" style={{ textAlign: 'center', color: C.muted, marginTop: 8, maxWidth: 320 }}>
-            Light your diya first: one line about today, a quick review, and tomorrow’s top 3. About 60 seconds.
+            Light your diya first: one line about today, a quick review, and tomorrow’s plan. About 60 seconds.
           </T>
         </View>
         <View style={{ flex: 1 }} />

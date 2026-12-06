@@ -1,7 +1,7 @@
 import { addDays, parseDay, weekKey } from './dates.ts';
 import type { DayKey, Entry, Mood } from './types.ts';
 
-/** One of tomorrow's "top 3". `day` = the day it is planned FOR. */
+/** A planned task. The first 3 of a day are the "top 3" priorities. `day` = the day it is planned FOR. */
 export interface Task {
   id: string;
   day: DayKey;
@@ -16,7 +16,10 @@ export interface Task {
   createdAt: number;
 }
 
+/** How many tasks count as the day's priorities. */
 export const MAX_TOP = 3;
+/** Hard cap per day, so a plan stays a plan and not a to-do dump. */
+export const MAX_TASKS = 12;
 
 /** Monday of the week containing `k`. */
 export function weekStart(k: DayKey): DayKey {

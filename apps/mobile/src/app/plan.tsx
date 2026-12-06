@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, MAX_TOP, parseDay } from '@diya/core';
+import { addDays, MAX_TASKS, MAX_TOP, parseDay } from '@diya/core';
 
 import { PlanRow } from '@/components/plan-row';
 import { Backdrop, Button, T } from '@/components/ui';
@@ -11,7 +11,7 @@ import { useToday } from '@/lib/derived';
 import { useStore, type PlanInput } from '@/lib/store';
 import { C, F, MAX_W } from '@/theme';
 
-/** Edit today's or tomorrow's top 3 (outside the nightly ritual). */
+/** Edit today's or tomorrow's plan (outside the nightly ritual). */
 export default function PlanEditor() {
   const insets = useSafeAreaInsets();
   const { which } = useLocalSearchParams<{ which?: 'today' | 'tomorrow' }>();
@@ -37,10 +37,10 @@ export default function PlanEditor() {
             <Ionicons name="close" size={26} color={C.muted} />
           </Pressable>
           <T v="title" style={{ marginTop: 16 }}>
-            Top {MAX_TOP} for {label}
+            Plan for {label}
           </T>
           <T v="caption" style={{ marginTop: 6 }}>
-            Give each one a time. Diya will nudge you when it starts.
+            Your first {MAX_TOP} are your priorities. Give each task a time and Diya will nudge you when it starts.
           </T>
           <View style={{ gap: 10, marginTop: 18 }}>
             {plan.map((p, i) => (
@@ -54,13 +54,13 @@ export default function PlanEditor() {
                 onRemove={plan.length > 1 ? () => setPlan(plan.filter((_, k) => k !== i)) : undefined}
               />
             ))}
-            {plan.length < MAX_TOP ? (
+            {plan.length < MAX_TASKS ? (
               <Pressable
                 onPress={() => setPlan([...plan, { title: '', startMinute: Math.min(22 * 60, (plan.at(-1)?.startMinute ?? startDefault) + 120), durationMin: 60 }])}
                 style={styles.add}
               >
                 <Ionicons name="add" size={18} color={C.flame} />
-                <T style={{ fontFamily: F.semibold, color: C.flame, fontSize: 14 }}>Add priority {plan.length + 1}</T>
+                <T style={{ fontFamily: F.semibold, color: C.flame, fontSize: 14 }}>{plan.length < MAX_TOP ? `Add priority ${plan.length + 1}` : 'Add another task'}</T>
               </Pressable>
             ) : null}
           </View>

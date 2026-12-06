@@ -24,12 +24,12 @@ export default function Today() {
   const lockOn = lock.enabled && lock.apps.length > 0;
 
   const head = t.ritualDone
-    ? { title: 'Tonight’s diya is lit', sub: t.tomorrowPlan.length ? `Tomorrow’s top ${t.tomorrowPlan.length} is set · apps unlocked` : 'Apps unlocked. Rest well.' }
+    ? { title: 'Tonight’s diya is lit', sub: t.tomorrowPlan.length ? `Tomorrow’s plan is set (${t.tomorrowPlan.length} ${t.tomorrowPlan.length === 1 ? 'task' : 'tasks'}) · apps unlocked` : 'Apps unlocked. Rest well.' }
     : locked === 'night'
       ? { title: 'Your apps are resting', sub: 'Light your diya to unlock them (60 sec)' }
       : lockOn
         ? { title: `Apps lock at ${minuteLabel(lock.nightMinute)}`, sub: 'Reflect, review and plan tomorrow to keep them open' }
-        : { title: 'Tonight: a 60-second ritual', sub: 'Reflect on today, plan tomorrow’s top 3' };
+        : { title: 'Tonight: a 60-second ritual', sub: 'Reflect on today, plan tomorrow' };
 
   return (
     <Screen>
@@ -106,7 +106,7 @@ export default function Today() {
       ) : (
         <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
           <T v="body" style={{ textAlign: 'center', color: C.muted }}>
-            No plan for today yet.{'\n'}Tonight you’ll plan tomorrow’s top 3.
+            No plan for today yet.{'\n'}Tonight you’ll plan tomorrow.
           </T>
           <Button
             kind="soft"
