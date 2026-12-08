@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+// asdfsf
 
 import type { AiAction, AiGenerate } from './ai.js';
 import { makeAuth, requireUser } from './auth.js';
