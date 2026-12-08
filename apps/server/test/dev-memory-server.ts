@@ -17,4 +17,4 @@ const app = await buildApp({
           ? { text: String(p.text).trim(), mood: 4 }
           : { insight: '(dev AI) Solid week. Mornings are your strongest. Plan the hard task before 11.' },
 });
-await app.listen({ port: Number(process.env.PORT ?? 8090), host: '127.0.0.1' });
+await app.listen({ port: Number(process.env.PORT ?? 7412), host: '127.0.0.1' });

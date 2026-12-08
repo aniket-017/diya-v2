@@ -3,7 +3,7 @@ import type { DayKey, Mood } from '@diya/core';
 
 /**
  * Client for the Diya Node server (apps/server).
- * Set EXPO_PUBLIC_API_URL (e.g. https://api.diya.app). If it's empty, every call is a no-op,
+ * Set EXPO_PUBLIC_API_URL (e.g. https://diya.jasdigitaltechnologies.com). If it's empty, every call is a no-op,
  * so the app works fully offline during development.
  *
  * The server only ever receives: your name, which days you lit your diya (+ optional mood),
@@ -11,6 +11,8 @@ import type { DayKey, Mood } from '@diya/core';
  */
 
 const BASE = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+/** Website with privacy policy, terms, support and account deletion (apps/frontend). */
+export const SITE_URL = (process.env.EXPO_PUBLIC_SITE_URL || 'https://diya.jasdigitaltechnologies.com').replace(/\/$/, '');
 const TOKEN_KEY = 'diya.token';
 
 /* ---------- token storage: Keychain / Keystore on phones, localStorage on web ---------- */
@@ -142,6 +144,18 @@ export const api = {
   /** AI assist (Gemini) through the Diya server. The API key lives only on the server. */
   async ai(action: string, payload: unknown) {
     return req('POST', '/v1/ai', { action, payload });
+  },
+
+  /** The anonymous account id (from the stored token, no network). Shown in Me so support/deletion requests can find the account. */
+  async accountId(): Promise<string | null> {
+    const t = await getToken();
+    if (!t) return null;
+    try {
+      const b64 = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return (JSON.parse(atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '='))).sub as string) ?? null;
+    } catch {
+      return null;
+    }
   },
 
   /** Delete the server account (buddy link, lit days). Diary text was never on the server. */

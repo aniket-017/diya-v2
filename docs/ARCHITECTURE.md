@@ -8,7 +8,7 @@
 diya/
 ├─ apps/
 │  ├─ mobile/      Expo SDK 58 (React Native 0.88): Android + iOS (+ web preview)
-│  ├─ web/         Next.js 16: landing page, invite links (/i/CODE), later the web app
+│  ├─ frontend/    Website: static HTML/CSS in public/ (landing, legal, support, invites), served by server
 │  └─ server/      Node 22 + Fastify 5 + MongoDB: the Diya API (self-hosted, Docker)
 ├─ packages/
 │  └─ core/        Shared TypeScript: types, streak rules, dates, brand tokens (tested)
@@ -20,7 +20,7 @@ diya/
 | Layer | Choice | Why |
 |---|---|---|
 | Mobile | **Expo + React Native + Expo Router** | One TypeScript codebase → Android, iOS (and web). File-based routing. EAS builds both stores without needing a Mac. OTA updates for quick fixes. |
-| Web | **Next.js** | SEO landing page, fast invite pages, and room to grow into a web diary later. Shares `@diya/core` with the app. |
+| Web | **Static HTML + CSS, served by the Fastify server** (`@fastify/static`) | No build step, no second host: one Docker container serves the API and the site on one domain, so forms and invite pages call `/v1` with no CORS. Fast, SEO-friendly, strict CSP (no inline scripts). |
 | Shared logic | **`@diya/core`** | Streak rules live in ONE place, used by the app, the website and (later) server checks. Unit-tested. |
 | Backend | **Own Node server**: Fastify 5, MongoDB 8 (official driver), `jose` JWT, `zod` validation, rate limits, Helmet | Fully yours: host anywhere with Docker, or MongoDB Atlas. All DB access sits behind one `Repo` interface (`src/repo.ts`), so tests run in memory and the database stays swappable. |
 | Push | **Expo Push** (sent by the server) | One API for Android (FCM) and iOS (APNs). |
@@ -56,14 +56,25 @@ diya/
 | `pushTokens` | `{ _id: token, userId }` | |
 | `nudges` | `{ pairId, fromUser, createdAt }` | TTL 2 days |
 | `aiUsage` | `{ _id: "user\|day", count }` | counts only, TTL 3 days |
+| `requests` | `{ _id: "R-XXXXXX", type: support\|delete, email, accountId, message }` | website forms, TTL 365 days |
 
 Indexes are created on startup (`repo.init()`), so there are no migration scripts.
+
+## Website routes (served by the API process)
+
+| URL | What |
+|---|---|
+| `/`, `/privacy`, `/terms`, `/support`, `/delete-account` | static pages (`*.html`, clean URLs) |
+| `/i/:code` | invite page; calls `GET /v1/invites/:code/preview` → `{ valid, inviterName }` |
+| `POST /v1/requests` | support / deletion form → `requests` collection, returns a ref (5 per 10 min per IP) |
+| `/.well-known/*` | Android App Links + iOS Universal Links (JSON) |
+| anything else | `404.html` for browsers, JSON `{error}` for API calls |
 
 ## Key flows
 
 1. **First open:** onboarding → name → first entry. No account needed. The app works fully offline.
 2. **First server call:** the app silently calls `POST /v1/auth/anonymous` and stores the token securely.
-3. **Invite (optional buddy):** `POST /v1/invites` → shares `https://diya.app/i/DIYA-XXXX`. The friend joins with `POST /v1/invites/accept` → the inviter gets a push.
+3. **Invite (optional buddy):** `POST /v1/invites` → shares `https://diya.jasdigitaltechnologies.com/i/DIYA-XXXX`. The friend joins with `POST /v1/invites/accept` → the inviter gets a push.
 4. **Nightly:** ritual saved locally → `PUT /v1/lit-days/:day` → the buddy screen pulls `GET /v1/pair` → streaks computed by `@diya/core`.
 5. **Nudge:** `POST /v1/pair/nudge` → Expo Push to the buddy.
 
@@ -111,7 +122,7 @@ Indexes are created on startup (`repo.init()`), so there are no migration script
 2. **Account upgrade:** link the anonymous account to phone OTP / Google / Apple so data survives a phone change.
 3. **Encrypted backup:** optional E2E-encrypted backup blob (key derived on the phone) uploaded to the server, so diaries survive a phone change.
 4. **Live buddy updates:** a push (or Server-Sent Events) when the buddy lights their diya.
-5. **App Links / Universal Links:** host `/.well-known/assetlinks.json` and `apple-app-site-association` on diya.app (Next.js `public/.well-known/`).
+5. **App Links / Universal Links:** files are ready in `apps/frontend/public/.well-known/`; fill in the Play signing SHA-256 and Apple Team ID.
 6. **Backups:** daily `mongodump` (or Atlas automated backups), kept off-server.
 6. **Voice entry:** on-device speech-to-text (`expo-speech-recognition`), kept on the device.
 7. **Analytics:** PostHog with no entry content, ever.

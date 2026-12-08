@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Alert, Platform, Pressable, Share, StyleSheet, Switch, View } from 'react-native';
 import { minuteLabel } from '@diya/core';
 
 import { Card, Screen, T } from '@/components/ui';
 import { img } from '@/lib/assets';
-import { api } from '@/lib/api';
+import { api, SITE_URL } from '@/lib/api';
 import { cancelReminder, scheduleReminder } from '@/lib/device';
 import { useToday } from '@/lib/derived';
 import { useStore } from '@/lib/store';
@@ -18,6 +19,11 @@ export default function Me() {
   const t = useToday();
   // nightly reminder 15 minutes before the lock
   const reminderMin = s.lock.nightMinute - 15;
+  const [accountId, setAccountId] = useState<string | null>(null);
+  useEffect(() => {
+    api.accountId().then(setAccountId);
+  }, [s.pair]);
+  const openSite = (path: string) => WebBrowser.openBrowserAsync(`${SITE_URL}${path}`).catch(() => {});
 
   const confirmReset = () => {
     const go = () => {
@@ -141,6 +147,23 @@ export default function Me() {
           onPress={() => router.push('/buddy')}
           chevron
         />
+      </Card>
+
+      <T v="label" style={styles.section}>
+        {'Help & legal'}
+      </T>
+      <Card style={styles.group}>
+        <Row icon="help-buoy-outline" title="Help & support" onPress={() => openSite('/support')} chevron />
+        <Row icon="document-lock-outline" title="Privacy policy" onPress={() => openSite('/privacy')} chevron />
+        <Row icon="document-text-outline" title="Terms of use" onPress={() => openSite('/terms')} chevron />
+        {accountId && (
+          <Row
+            icon="key-outline"
+            title="Account ID"
+            sub={`${accountId.slice(0, 8)}…  ·  tap to share with support`}
+            onPress={() => Share.share({ message: `My Diya account ID: ${accountId}` }).catch(() => {})}
+          />
+        )}
       </Card>
 
       <Pressable onPress={confirmReset} style={{ alignSelf: 'center', marginTop: 28, padding: 8 }}>

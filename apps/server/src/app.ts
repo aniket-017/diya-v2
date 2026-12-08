@@ -1,7 +1,11 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import type { AiAction, AiGenerate } from './ai.js';
@@ -18,7 +22,7 @@ const INVITE_TTL_DAYS = 14;
 
 export interface Deps {
   repo: Repo;
-  config: Pick<Config, 'JWT_SECRET' | 'CORS_ORIGINS' | 'PUBLIC_URL' | 'AI_DAILY_LIMIT' | 'NODE_ENV'>;
+  config: Pick<Config, 'JWT_SECRET' | 'CORS_ORIGINS' | 'PUBLIC_URL' | 'AI_DAILY_LIMIT' | 'NODE_ENV' | 'FRONTEND_DIR'>;
   ai?: AiGenerate; // undefined → AI disabled
   push: SendPush;
 }
@@ -190,5 +194,68 @@ export async function buildApp({ repo, config, ai, push }: Deps) {
     }
   });
 
+  /* ---------- website support & invite preview (used by apps/frontend) ---------- */
+  app.get('/v1/invites/:code/preview', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const { code } = z.object({ code: z.string().trim().toUpperCase().max(16) }).parse(req.params);
+    const inv = await repo.getInvite(code);
+    if (!inv || inv.usedBy || inv.expired) return { valid: false, inviterName: null };
+    return { valid: true, inviterName: await nameOf(inv.inviter) };
+  });
+
+  app.post('/v1/requests', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
+    const body = z
+      .object({
+        type: z.enum(['delete', 'support']),
+        email: z.string().trim().toLowerCase().email().max(200),
+        accountId: z.string().trim().max(64).optional(),
+        message: z.string().trim().max(2000).optional(),
+      })
+      .refine((b) => b.type === 'delete' || !!b.message, { message: 'message is required' })
+      .parse(req.body);
+    const ref = await repo.addRequest({ type: body.type, email: body.email, accountId: body.accountId || null, message: body.message || null });
+    app.log.info({ ref, type: body.type }, 'website request');
+    return { ok: true, ref };
+  });
+
+  /* ---------- website: static files from apps/frontend/public ---------- */
+  const siteDir = frontendDir(config.FRONTEND_DIR);
+  if (siteDir) {
+    const noCache = 'public, max-age=0, must-revalidate';
+    await app.register(fastifyStatic, {
+      root: siteDir,
+      prefix: '/',
+      index: ['index.html'],
+      extensions: ['html'], // /privacy → privacy.html
+      redirect: false,
+      setHeaders: (res, path) => {
+        res.header('Cache-Control', path.endsWith('.html') ? noCache : path.includes('/assets/') ? 'public, max-age=604800' : 'public, max-age=3600');
+      },
+    });
+    // dotfile folders are never served by the static handler, so expose exactly these two (Android / iOS app links)
+    for (const f of ['assetlinks.json', 'apple-app-site-association']) {
+      const file = join(siteDir, '.well-known', f);
+      if (!existsSync(file)) continue;
+      const body = readFileSync(file);
+      app.get(`/.well-known/${f}`, async (_req, reply) => reply.type('application/json').header('Cache-Control', 'public, max-age=3600').send(body));
+    }
+    app.get('/i/:code', async (_req, reply) => reply.header('Cache-Control', noCache).sendFile('invite.html'));
+
+    app.setNotFoundHandler((req, reply) => {
+      const wantsHtml = req.method === 'GET' && !req.url.startsWith('/v1/') && (req.headers.accept ?? '').includes('text/html');
+      if (wantsHtml) return reply.code(404).type('text/html').header('Cache-Control', noCache).sendFile('404.html');
+      return reply.code(404).send({ error: 'not found' });
+    });
+  } else {
+    app.log.warn('website folder not found, serving the API only');
+  }
+
   return app;
+}
+
+/** FRONTEND_DIR, or apps/frontend/public next to this server (works from src/ and dist/). '' disables. */
+function frontendDir(configured?: string): string | null {
+  if (configured === '') return null;
+  const here = dirname(fileURLToPath(import.meta.url));
+  const dir = configured ? resolve(configured) : join(here, '..', '..', 'frontend', 'public');
+  return existsSync(join(dir, 'index.html')) ? dir : null;
 }

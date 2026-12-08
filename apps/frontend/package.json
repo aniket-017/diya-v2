@@ -1,0 +1,6 @@
+{
+  "name": "frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Diya website: static files in public/, served by apps/server (no build step)."
+}

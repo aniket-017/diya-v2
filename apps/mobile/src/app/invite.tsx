@@ -30,7 +30,7 @@ export default function Invite() {
   }, [inviteCode, online, name, setInviteCode]);
 
   const shown = inviteCode ?? 'DIYA-····';
-  const link = `https://diya.app/i/${inviteCode ?? ''}`;
+  const link = `https://diya.jasdigitaltechnologies.com/i/${inviteCode ?? ''}`;
 
   const share = () =>
     Share.share({ message: `🪔 Let’s keep a diya lit together! I write one line a day on Diya, and our flame grows only if we both write. Join me: ${link}` }).catch(() => {});

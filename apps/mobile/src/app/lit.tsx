@@ -45,7 +45,7 @@ export default function Lit() {
 
   const share = () =>
     Share.share({
-      message: `🪔 ${t.streak} nights in a row: I reflect, review and plan tomorrow before I scroll. My apps stay locked until I do. Try Diya: https://diya.app`,
+      message: `🪔 ${t.streak} nights in a row: I reflect, review and plan tomorrow before I scroll. My apps stay locked until I do. Try Diya: https://diya.jasdigitaltechnologies.com`,
     }).catch(() => {});
 
   return (

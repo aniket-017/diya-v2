@@ -7,9 +7,11 @@
   ],
   "scripts": {
     "mobile": "npm run start -w mobile",
-    "web": "npm run dev -w web",
+    "site": "npm run dev:memory -w server",
     "typecheck": "npm run typecheck -w @diya/core && npm run typecheck -w mobile && npm run typecheck -w server",
     "server": "npm run dev -w server",
+    "build:server": "npm run build -w server",
+    "start:pm2": "pm2 startOrReload ecosystem.config.cjs --env production --update-env",
     "test": "node --experimental-strip-types packages/core/src/streak.test.ts && node --experimental-strip-types packages/core/src/lock.test.ts && node --experimental-strip-types packages/core/src/parse.test.ts && npm test -w server"
   }
 }

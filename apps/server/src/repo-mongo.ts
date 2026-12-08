@@ -1,6 +1,6 @@
 import { MongoClient, MongoServerError, type Db } from 'mongodb';
 
-import type { Pair, Repo } from './repo.js';
+import { makeRef, type Pair, type Repo, type SiteRequest } from './repo.js';
 
 /**
  * MongoDB implementation (MongoDB 6+ / Atlas).
@@ -13,6 +13,7 @@ import type { Pair, Repo } from './repo.js';
  *   pushTokens   { _id: token, userId }
  *   nudges       { pairId, fromUser, createdAt }                                     TTL 2 days
  *   aiUsage      { _id: "user|day", count, createdAt }                               TTL 3 days (counts only, never text)
+ *   requests     { _id: ref, type, email, accountId, message, createdAt }            TTL 365 days (website support/deletion forms)
  */
 
 type UserDoc = { _id: string; name: string; createdAt: Date; lastSeen: Date };
@@ -23,6 +24,7 @@ type RefillDoc = { _id: string; pairId: string; day: string; usedBy: string; cre
 type TokenDoc = { _id: string; userId: string; createdAt: Date };
 type NudgeDoc = { pairId: string; fromUser: string; createdAt: Date };
 type AiDoc = { _id: string; count: number; createdAt: Date };
+type RequestDoc = SiteRequest & { _id: string; createdAt: Date };
 
 const isDup = (e: unknown) => e instanceof MongoServerError && e.code === 11000;
 
@@ -39,6 +41,7 @@ export async function mongoRepo(uri: string, dbName = 'diya'): Promise<Repo> {
   const tokens = db.collection<TokenDoc>('pushTokens');
   const nudges = db.collection<NudgeDoc>('nudges');
   const aiUsage = db.collection<AiDoc>('aiUsage');
+  const requests = db.collection<RequestDoc>('requests');
 
   const toPair = (p: PairDoc | null): Pair | null => (p ? { id: p._id, members: p.members } : null);
   const deletePair = async (pairId: string) => {
@@ -57,6 +60,7 @@ export async function mongoRepo(uri: string, dbName = 'diya'): Promise<Repo> {
         nudges.createIndex({ pairId: 1, fromUser: 1, createdAt: -1 }),
         nudges.createIndex({ createdAt: 1 }, { expireAfterSeconds: 2 * 86400 }),
         aiUsage.createIndex({ createdAt: 1 }, { expireAfterSeconds: 3 * 86400 }),
+        requests.createIndex({ createdAt: 1 }, { expireAfterSeconds: 365 * 86400 }),
       ]);
     },
     async ping() {
@@ -176,6 +180,19 @@ export async function mongoRepo(uri: string, dbName = 'diya'): Promise<Repo> {
         { upsert: true, returnDocument: 'after' },
       );
       return r?.count ?? 1;
+    },
+
+    async addRequest(r) {
+      for (let i = 0; i < 5; i++) {
+        const ref = makeRef();
+        try {
+          await requests.insertOne({ _id: ref, ...r, createdAt: new Date() });
+          return ref;
+        } catch (e) {
+          if (!isDup(e)) throw e;
+        }
+      }
+      throw new Error('could not create request ref');
     },
   };
 }

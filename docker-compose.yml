@@ -27,9 +27,11 @@ services:
     environment:
       MONGODB_URI: mongodb://diya:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
       MONGODB_DB: diya
-      PORT: 8080
+      PORT: 7412
+      PUBLIC_URL: https://diya.jasdigitaltechnologies.com
+      CORS_ORIGINS: https://diya.jasdigitaltechnologies.com
     ports:
-      - "8080:8080"
+      - "7412:7412"
 
 volumes:
   mongodata:

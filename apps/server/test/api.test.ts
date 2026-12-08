@@ -35,7 +35,7 @@ before(async () => {
   await repo.init();
   app = await buildApp({
     repo,
-    config: { JWT_SECRET: 'x'.repeat(40), CORS_ORIGINS: 'https://diya.app', PUBLIC_URL: 'https://diya.app', AI_DAILY_LIMIT: 2, NODE_ENV: 'test' },
+    config: { JWT_SECRET: 'x'.repeat(40), CORS_ORIGINS: 'https://diya.jasdigitaltechnologies.com', PUBLIC_URL: 'https://diya.jasdigitaltechnologies.com', AI_DAILY_LIMIT: 2, NODE_ENV: 'test' },
     push: async (m) => {
       pushes.push(...m);
     },
@@ -70,7 +70,7 @@ describe(`Diya API (${MONGO ? 'MongoDB' : 'in-memory repo'})`, () => {
     const r = await app.inject({
       method: 'OPTIONS',
       url: '/v1/lit-days/2026-12-06',
-      headers: { origin: 'https://diya.app', 'access-control-request-method': 'PUT', 'access-control-request-headers': 'authorization,content-type' },
+      headers: { origin: 'https://diya.jasdigitaltechnologies.com', 'access-control-request-method': 'PUT', 'access-control-request-headers': 'authorization,content-type' },
     });
     assert.equal(r.statusCode, 204);
     assert.match(String(r.headers['access-control-allow-methods']), /PUT/);
@@ -171,5 +171,55 @@ describe(`Diya API (${MONGO ? 'MongoDB' : 'in-memory repo'})`, () => {
     assert.equal((await call('GET', '/v1/pair', riya)).body.pair, null);
     assert.deepEqual(await repo.litDays(nehaId, 10), []);
     assert.equal(await repo.getUser(nehaId), null);
+  });
+});
+
+describe('Website (apps/frontend served by the API)', () => {
+  const get = (url: string, accept = 'text/html') => app.inject({ method: 'GET', url, headers: { accept } });
+
+  it('serves the landing page and clean URLs', async () => {
+    const home = await get('/');
+    assert.equal(home.statusCode, 200);
+    assert.match(home.headers['content-type'] as string, /text\/html/);
+    assert.match(home.body, /light your diya/);
+    for (const page of ['/privacy', '/terms', '/support', '/delete-account']) {
+      const r = await get(page);
+      assert.equal(r.statusCode, 200, page);
+      assert.match(r.body, /<h1>/, page);
+    }
+    assert.equal((await get('/assets/css/site.css', '*/*')).statusCode, 200);
+    assert.match((await get('/privacy')).headers['content-security-policy'] as string, /default-src 'self'/);
+  });
+
+  it('serves invite links, app-link files and a 404 page', async () => {
+    const inv = await get('/i/DIYA-ABCD');
+    assert.equal(inv.statusCode, 200);
+    assert.match(inv.body, /data-invite/);
+    const aasa = await get('/.well-known/apple-app-site-association', '*/*');
+    assert.equal(aasa.statusCode, 200);
+    assert.match(aasa.headers['content-type'] as string, /application\/json/);
+    assert.equal((await get('/.well-known/assetlinks.json', '*/*')).statusCode, 200);
+    const nf = await get('/nope');
+    assert.equal(nf.statusCode, 404);
+    assert.match(nf.body, /went out/);
+    const api404 = await get('/v1/nope', 'application/json');
+    assert.equal(api404.statusCode, 404);
+    assert.equal(api404.json().error, 'not found');
+  });
+
+  it('invite preview shows only validity and the inviter name', async () => {
+    const r = await call('POST', '/v1/auth/anonymous', undefined, { name: 'Asha' });
+    const code = (await call('POST', '/v1/invites', r.body.token)).body.code;
+    assert.deepEqual((await call('GET', `/v1/invites/${code}/preview`)).body, { valid: true, inviterName: 'Asha' });
+    assert.deepEqual((await call('GET', '/v1/invites/DIYA-ZZZZ/preview')).body, { valid: false, inviterName: null });
+  });
+
+  it('accepts support and deletion requests, validates input', async () => {
+    const d = await call('POST', '/v1/requests', undefined, { type: 'delete', email: 'a@b.co', accountId: 'abc' });
+    assert.equal(d.status, 200);
+    assert.match(d.body.ref, /^R-[A-Z2-9]{6}$/);
+    assert.equal((await call('POST', '/v1/requests', undefined, { type: 'support', email: 'a@b.co' })).status, 400);
+    assert.equal((await call('POST', '/v1/requests', undefined, { type: 'delete', email: 'not-an-email' })).status, 400);
+    assert.equal((await call('POST', '/v1/requests', undefined, { type: 'support', email: 'a@b.co', message: 'Lock not working' })).status, 200);
   });
 });

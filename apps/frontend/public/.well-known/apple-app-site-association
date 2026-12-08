@@ -1,0 +1,7 @@
+{
+  "applinks": {
+    "details": [
+      { "appIDs": ["REPLACE_TEAMID.app.diya.diary"], "components": [{ "/": "/i/*", "comment": "Buddy invite links" }] }
+    ]
+  }
+}

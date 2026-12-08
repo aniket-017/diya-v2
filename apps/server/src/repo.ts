@@ -21,6 +21,13 @@ export interface Invite {
   expired: boolean;
 }
 
+export interface SiteRequest {
+  type: 'delete' | 'support';
+  email: string;
+  accountId: string | null;
+  message: string | null;
+}
+
 export interface Repo {
   init(): Promise<void>; // create indexes etc.
   ping(): Promise<void>;
@@ -62,6 +69,9 @@ export interface Repo {
 
   /** increments and returns today's AI call count */
   incAiUsage(userId: string, day: string): Promise<number>;
+
+  /** website support / account-deletion requests; returns a short reference */
+  addRequest(r: SiteRequest): Promise<string>;
 }
 
 /** ISO week id (Mon-based), e.g. 2026-W49: for the 1-refill-per-week rule. */
@@ -88,6 +98,7 @@ export function memoryRepo(): Repo {
   const nudges: { pairId: string; from: string; at: number }[] = [];
   const tokens = new Map<string, string>(); // token → user
   const ai = new Map<string, number>();
+  const requests: (SiteRequest & { ref: string; at: number })[] = [];
 
   const pairOfSync = (uid: string) => {
     for (const [id, m] of pairs) if (m.includes(uid)) return { id, members: m };
@@ -194,5 +205,17 @@ export function memoryRepo(): Repo {
       ai.set(k, n);
       return n;
     },
+
+    addRequest: async (r) => {
+      const ref = makeRef();
+      requests.push({ ...r, ref, at: Date.now() });
+      return ref;
+    },
   };
+}
+
+/** short human reference for support requests, e.g. R-7K2F9Q */
+export function makeRef(): string {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return 'R-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => A[b % A.length]).join('');
 }

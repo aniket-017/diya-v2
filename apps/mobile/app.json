@@ -12,7 +12,7 @@
       "bundleIdentifier": "app.diya.diary",
       "supportsTablet": false,
       "associatedDomains": [
-        "applinks:diya.app"
+        "applinks:diya.jasdigitaltechnologies.com"
       ],
       "infoPlist": {
         "NSFaceIDUsageDescription": "Diya uses Face ID to keep your diary private."
@@ -32,7 +32,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "diya.app",
+              "host": "diya.jasdigitaltechnologies.com",
               "pathPrefix": "/i/"
             }
           ],
