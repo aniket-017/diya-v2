@@ -7,7 +7,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-// asdfsf
 
 import type { AiAction, AiGenerate } from './ai.js';
 import { makeAuth, requireUser } from './auth.js';
@@ -37,7 +36,19 @@ export async function buildApp({ repo, config, ai, push }: Deps) {
   const auth = makeAuth(config.JWT_SECRET);
   const authed = { preHandler: requireUser(auth) };
 
-  await app.register(helmet);
+  // Helmet's defaults include `upgrade-insecure-requests` + HSTS, which break CSS/JS/images
+  // when the site is opened over plain HTTP (e.g. http://IP:7412). TLS/HSTS belong on the
+  // reverse proxy (Caddy/nginx) in front of https://diya.jasdigitaltechnologies.com.
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        upgradeInsecureRequests: null,
+      },
+    },
+    hsts: false,
+    crossOriginEmbedderPolicy: false,
+  });
   await app.register(cors, {
     origin: config.CORS_ORIGINS.split(',').map((s) => s.trim()),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
