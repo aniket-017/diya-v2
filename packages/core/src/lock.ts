@@ -11,6 +11,7 @@ import type { DayKey } from './types.ts';
  *        if you made a plan for today, apps stay locked until you open
  *        "the note from last night's you" and tap "I'm on it".
  * An emergency unlock / skip sets `bypassUntil`.
+ * TEST: `testUntil` locks the chosen apps immediately (setup screen's test button).
  */
 export interface LockConfig {
   enabled: boolean;
@@ -22,9 +23,11 @@ export interface LockConfig {
   plannedDays: DayKey[]; // days that have a plan (last ~3)
   morningAck: DayKey | null;
   bypassUntil: number; // epoch ms
+  /** "Test the lock" button: locks the chosen apps right now until this time (epoch ms). */
+  testUntil?: number;
 }
 
-export type LockReason = 'night' | 'morning' | null;
+export type LockReason = 'night' | 'morning' | 'test' | null;
 
 export const DEFAULT_LOCK: LockConfig = {
   enabled: false,
@@ -45,7 +48,9 @@ export function ritualDay(now: Date, dayStartMinute: number): DayKey {
 }
 
 export function lockReason(now: Date, c: LockConfig): LockReason {
-  if (!c.enabled || c.blocked.length === 0) return null;
+  if (c.blocked.length === 0) return null;
+  if (now.getTime() < (c.testUntil ?? 0)) return 'test';
+  if (!c.enabled) return null;
   if (now.getTime() < c.bypassUntil) return null;
   const m = now.getHours() * 60 + now.getMinutes();
   const rd = ritualDay(now, c.dayStartMinute);

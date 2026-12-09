@@ -67,6 +67,10 @@ interface State {
   lock: LockSettings;
   emergencyUses: number[]; // timestamps
   bypassUntil: number;
+  /** "Test the lock" (not persisted) */
+  lockTestUntil: number;
+  startLockTest: (minutes?: number) => void;
+  endLockTest: () => void;
   // optional accountability buddy (off the main path)
   pair: Pair | null;
   inviteCode: string | null;
@@ -115,6 +119,7 @@ const initial = {
   lock: { enabled: false, apps: [], nightMinute: 22 * 60, dayStartMinute: 4 * 60, morningGate: true } as LockSettings,
   emergencyUses: [] as number[],
   bypassUntil: 0,
+  lockTestUntil: 0,
   pair: null as Pair | null,
   inviteCode: null as string | null,
   demo: false,
@@ -194,6 +199,8 @@ export const useStore = create<State>()(
         set({ tasks: [...get().tasks.filter((t) => t.day !== day), ...next] });
       },
 
+      startLockTest: (minutes = 2) => set({ lockTestUntil: Date.now() + minutes * 60000 }),
+      endLockTest: () => set({ lockTestUntil: 0 }),
       ackMorning: () => set({ morningAck: ritualDay(new Date(), get().lock.dayStartMinute) }),
 
       setLock: (patch) => set({ lock: { ...get().lock, ...patch } }),

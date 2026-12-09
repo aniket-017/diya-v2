@@ -12,6 +12,9 @@
     "server": "npm run dev -w server",
     "build:server": "npm run build -w server",
     "start:pm2": "pm2 startOrReload ecosystem.config.cjs --env production --update-env",
+    "build:apk": "npm run build:apk -w mobile",
+    "build:aab": "npm run build:aab -w mobile",
+    "build:production-apk": "npm run build:production-apk -w mobile",
     "test": "node --experimental-strip-types packages/core/src/streak.test.ts && node --experimental-strip-types packages/core/src/lock.test.ts && node --experimental-strip-types packages/core/src/parse.test.ts && npm test -w server"
   }
 }

@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { addDays, EMERGENCY_PER_WEEK, lockReason, ritualDay, type LockConfig } from '@diya/core';
+import { addDays, EMERGENCY_PER_WEEK, lockReason, minuteLabel, ritualDay, type LockConfig } from '@diya/core';
 
 import DiyaLock from '../../modules/diya-lock/src/DiyaLockModule';
 import { useStore } from './store';
@@ -23,6 +23,7 @@ export function buildLockConfig(): LockConfig {
     plannedDays: recent([...new Set(s.tasks.map((t) => t.day))]),
     morningAck: s.morningAck,
     bypassUntil: s.bypassUntil,
+    testUntil: s.lockTestUntil,
   };
 }
 
@@ -43,7 +44,8 @@ export function startLockSync() {
       s.ritualDays !== p.ritualDays ||
       s.tasks !== p.tasks ||
       s.morningAck !== p.morningAck ||
-      s.bypassUntil !== p.bypassUntil
+      s.bypassUntil !== p.bypassUntil ||
+      s.lockTestUntil !== p.lockTestUntil
     )
       syncLock();
   });
@@ -56,4 +58,24 @@ export function emergencyLeft(): number {
 
 export function currentLockReason() {
   return lockReason(new Date(), buildLockConfig());
+}
+
+/** Plain-language status for the setup screen, so it's obvious why apps are (not) locked right now. */
+export function lockStatus(serviceOn: boolean): { ok: boolean; text: string } {
+  const s = useStore.getState();
+  if (!lockSupported) return { ok: false, text: 'This is Expo Go or the web. The lock only works in the installed Android app build (APK/AAB).' };
+  if (!serviceOn) return { ok: false, text: 'Diya Lock is off in Android Accessibility settings. Tap “Agree & turn on”.' };
+  if (!s.lock.apps.length) return { ok: false, text: 'No apps chosen yet. Pick at least one app below.' };
+  if (!s.lock.enabled) return { ok: false, text: 'The main switch at the bottom is off.' };
+  const c = buildLockConfig();
+  const r = lockReason(new Date(), c);
+  if (r === 'test') return { ok: true, text: 'Test running: open one of your chosen apps now.' };
+  if (r === 'night') return { ok: true, text: 'Locked now (night). Your chosen apps open Diya first.' };
+  if (r === 'morning') return { ok: true, text: 'Locked now until you read this morning’s note.' };
+  if (Date.now() < s.bypassUntil) return { ok: true, text: 'Ready. Unlocked for a few minutes by an emergency unlock.' };
+  const rd = ritualDay(new Date(), s.lock.dayStartMinute);
+  const m = new Date().getHours() * 60 + new Date().getMinutes();
+  const night = m >= s.lock.nightMinute || m < s.lock.dayStartMinute;
+  if (night && s.ritualDays.includes(rd)) return { ok: true, text: 'Ready. Apps are unlocked because you already lit tonight’s diya. They lock again tomorrow night.' };
+  return { ok: true, text: `Ready. Apps lock tonight at ${minuteLabel(s.lock.nightMinute)}. Use “Test the lock” to try it now.` };
 }

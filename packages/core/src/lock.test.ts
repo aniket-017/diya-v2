@@ -38,3 +38,13 @@ assert.equal(r.bestDay?.day, '2026-12-01');
 assert.deepEqual(r.slipping, ['walk']);
 assert.equal(r.onTime, 1, 'walk on time, proposal late');
 console.log('lock + report tests passed');
+
+// test mode locks immediately, even in the daytime and with the main switch off
+{
+  const noon = at(2026, 12, 10, 12);
+  const t = { ...base, enabled: false };
+  assert.equal(lockReason(noon, t), null);
+  assert.equal(lockReason(noon, { ...t, testUntil: noon.getTime() + 60000 }), 'test');
+  assert.equal(lockReason(noon, { ...t, testUntil: noon.getTime() - 1 }), null);
+  assert.equal(lockReason(noon, { ...t, blocked: [], testUntil: noon.getTime() + 60000 }), null);
+}

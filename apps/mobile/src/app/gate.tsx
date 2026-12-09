@@ -20,10 +20,11 @@ import { C, F, MAX_W } from '@/theme';
  */
 export default function Gate() {
   const insets = useSafeAreaInsets();
-  const { reason = 'night', app } = useLocalSearchParams<{ reason?: 'night' | 'morning'; app?: string }>();
+  const { reason = 'night', app } = useLocalSearchParams<{ reason?: 'night' | 'morning' | 'test'; app?: string }>();
   const apps = useStore((s) => s.lock.apps);
   const useEmergency = useStore((s) => s.useEmergency);
   const ackMorning = useStore((s) => s.ackMorning);
+  const endLockTest = useStore((s) => s.endLockTest);
   const t = useToday();
   const label = apps.find((a) => a.package === app)?.label ?? 'This app';
   const left = emergencyLeft();
@@ -32,6 +33,37 @@ export default function Gate() {
     if (app && native?.openApp(app)) return;
     router.dismissTo('/');
   };
+
+  if (reason === 'test') {
+    return (
+      <View style={styles.root}>
+        <Backdrop />
+        <View style={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 20 }]}>
+          <View style={{ alignItems: 'center' }}>
+            <Diya source={img.unlit} size={190} lit={false} />
+            <T v="label" style={{ color: C.success, marginTop: 18 }}>
+              Test · Diya Lock works ✓
+            </T>
+            <T v="title" style={{ textAlign: 'center', marginTop: 8 }}>
+              {label} is resting 🌙
+            </T>
+            <T v="body" style={{ textAlign: 'center', color: C.muted, marginTop: 8, maxWidth: 320 }}>
+              This is what you’ll see at night until you light your diya. The test ends by itself in 2 minutes.
+            </T>
+          </View>
+          <View style={{ flex: 1 }} />
+          <Button
+            title="End test"
+            icon={<Ionicons name="checkmark" size={19} color="#2A1606" />}
+            onPress={() => {
+              endLockTest();
+              setTimeout(() => router.dismissTo('/lock-setup'), 150);
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
 
   if (reason === 'morning') {
     const note = t.lastEntry;

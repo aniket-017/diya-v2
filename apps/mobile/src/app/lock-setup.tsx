@@ -8,7 +8,7 @@ import { EMERGENCY_PER_WEEK, minuteLabel } from '@diya/core';
 
 import { Backdrop, Button, Card, T } from '@/components/ui';
 import { haptic } from '@/lib/device';
-import { lockSupported, native } from '@/lib/lock';
+import { lockStatus, lockSupported, native } from '@/lib/lock';
 import { useStore, type LockedApp } from '@/lib/store';
 import { C, F, MAX_W } from '@/theme';
 
@@ -33,6 +33,15 @@ export default function LockSetup() {
   const [serviceOn, setServiceOn] = useState(false);
   const [apps, setApps] = useState<LockedApp[]>(lockSupported ? [] : PREVIEW_APPS);
   const [q, setQ] = useState('');
+  const testUntil = useStore((s) => s.lockTestUntil);
+  const startLockTest = useStore((s) => s.startLockTest);
+  const endLockTest = useStore((s) => s.endLockTest);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 5000);
+    return () => clearInterval(id);
+  }, []);
+  const testing = Date.now() < testUntil;
 
   const refresh = useCallback(() => {
     if (lockSupported) setServiceOn(!!native?.isServiceEnabled());
@@ -61,6 +70,8 @@ export default function LockSetup() {
   };
 
   const ready = (lockSupported ? serviceOn : true) && lock.apps.length > 0;
+  const status = lockStatus(serviceOn);
+  const canTest = lockSupported && serviceOn && lock.apps.length > 0;
 
   return (
     <View style={styles.root}>
@@ -75,6 +86,18 @@ export default function LockSetup() {
         <T v="body" style={{ color: C.muted, marginTop: 6 }}>
           Your chosen apps rest at night until you light your diya, and each morning until you read your plan.
         </T>
+
+        {Platform.OS === 'android' ? (
+          <Card style={[styles.note, { borderWidth: 1, borderColor: status.ok ? 'rgba(110,231,183,0.35)' : 'rgba(255,178,44,0.35)' }]}>
+            <Ionicons name={status.ok ? 'checkmark-circle' : 'alert-circle'} size={18} color={status.ok ? C.success : C.flame} />
+            <View style={{ flex: 1 }}>
+              <T style={{ fontFamily: F.semibold, fontSize: 14, color: C.text }}>Status</T>
+              <T v="caption" style={{ marginTop: 2, lineHeight: 19 }}>
+                {status.text}
+              </T>
+            </View>
+          </Card>
+        ) : null}
 
         {Platform.OS === 'ios' ? <IosNote /> : null}
         {Platform.OS !== 'ios' && !lockSupported ? (
@@ -186,6 +209,30 @@ export default function LockSetup() {
               );
             })}
           </Card>
+        ) : null}
+
+        {Platform.OS === 'android' ? (
+          <>
+            <T v="label" style={styles.section}>
+              Try it now
+            </T>
+            <Card>
+              <T v="caption" style={{ lineHeight: 19 }}>
+                Locks your chosen apps for 2 minutes, even in the daytime. Tap the button, go to your home screen and open one of them: Diya should appear first.
+              </T>
+              <Button
+                kind={testing ? 'ghost' : 'soft'}
+                title={testing ? 'Stop the test' : 'Test the lock (2 min)'}
+                icon={<Ionicons name={testing ? 'stop-circle-outline' : 'play-circle-outline'} size={19} color={C.flame} />}
+                disabled={!canTest}
+                onPress={() => {
+                  haptic.tap();
+                  testing ? endLockTest() : startLockTest(2);
+                }}
+                style={{ marginTop: 14 }}
+              />
+            </Card>
+          </>
         ) : null}
 
         <Card style={[styles.note, { marginTop: 18 }]}>

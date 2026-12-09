@@ -142,13 +142,23 @@ CI/CD: push to `main` → tests → rsync to `admin@154.53.42.27` → `npm ci` +
 | POST | `/ai` | AI assist: `plan`, `tidy`, `reply`, `week` |
 | GET | `/health` | liveness |
 
-## Build for the stores
+## Build Android (EAS / Expo)
+
+Expo project: [@jue17/diya](https://expo.dev/accounts/jue17/projects/diya)  
+Builds point at `https://diya.jasdigitaltechnologies.com`.
 
 ```bash
-cd apps/mobile
-npx eas-cli@latest build --platform android   # .aab for Play Store
-npx eas-cli@latest build --platform ios       # needs an Apple Developer account
+# from repo root (or cd apps/mobile)
+npm run build:apk              # testing APK  (profile: preview)
+npm run build:aab              # Play Store AAB (profile: production)
+npm run build:production-apk   # production-signed APK for sideload testing
+
+# optional: submit latest AAB to Play Console (draft / internal track)
+npm run submit:android -w mobile
 ```
+
+First time only: `npx eas-cli@latest login` (already linked as `jue17`).  
+Download the artifact from the Expo build page when it finishes.
 
 ## Checks
 
