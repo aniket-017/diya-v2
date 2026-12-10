@@ -13,6 +13,12 @@ declare class DiyaLockModule extends NativeModule<{}> {
   openAccessibilitySettings(): void;
   openApp(pkg: string): boolean;
   getInstalledApps(): Promise<InstalledApp[]>;
+  // Added in v0.2 builds: older builds lack these, so call them with ?.
+  sdkInt?(): number;
+  manufacturer?(): string;
+  openAppDetails?(): void;
+  isIgnoringBattery?(): boolean;
+  openBatterySettings?(): void;
 }
 
 /** null in Expo Go / web: the lock needs a development or store build. */

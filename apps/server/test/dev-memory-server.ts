@@ -25,7 +25,9 @@ const app = await buildApp({
                   reason: 'Keeps this goal moving',
                 })),
               }
-            : action === 'steps'
+            : action === 'fix'
+              ? { text: String(p.text ?? '') }
+              : action === 'steps'
               ? { steps: ['(dev AI) Define the finish line', '(dev AI) 30 min first session', '(dev AI) Book a weekly check-in'] }
               : { insight: '(dev AI) Solid week. Mornings are your strongest. Plan the hard task before 11.' },
 });

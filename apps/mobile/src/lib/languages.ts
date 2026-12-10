@@ -28,13 +28,32 @@ export const VOICE_LANGS: { code: string; label: string; native: string }[] = [
   { code: 'zh-CN', label: 'Chinese (Mandarin)', native: '中文' },
 ];
 
-/** The phone's language, matched to the list above (falls back to Indian English). */
+/** True when the phone is in India (region or time zone), even if its language is "English (US)". */
+function inIndia(loc: string): boolean {
+  let tz = '';
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {}
+  return /-IN$/i.test(loc) || tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta';
+}
+
+/**
+ * The phone's language, matched to the list above (falls back to Indian English).
+ * Most Indian phones are set to "English (US)": we use Indian English there, which
+ * understands Indian accents and Hinglish far better.
+ */
 export function deviceVoiceLang(): string {
   let loc = 'en-IN';
   try {
     loc = Intl.DateTimeFormat().resolvedOptions().locale || loc;
   } catch {}
   const norm = loc.replace('_', '-');
+  if (inIndia(norm)) {
+    const l = norm.split('-')[0].toLowerCase();
+    if (l === 'en') return 'en-IN';
+    const indian = VOICE_LANGS.find((x) => x.code.toLowerCase() === `${l}-in`);
+    if (indian) return indian.code;
+  }
   const exact = VOICE_LANGS.find((l) => l.code.toLowerCase() === norm.toLowerCase());
   if (exact) return exact.code;
   const lang = norm.split('-')[0].toLowerCase();

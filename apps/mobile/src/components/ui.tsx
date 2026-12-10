@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Sky } from '@/components/sky';
 import { haptic } from '@/lib/device';
@@ -41,9 +42,9 @@ export function Screen({
     <View style={styles.root}>
       <Backdrop />
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bottomOffset={120}>
           {inner}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : (
         <View style={[styles.scroll, { flex: 1 }]}>{inner}</View>
       )}

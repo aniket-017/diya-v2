@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activeGoals, addDays, MAX_TASKS, MAX_TOP, parseDay, type ParsedTask } from '@diya/core';
 
@@ -38,8 +39,8 @@ export default function PlanEditor() {
   return (
     <View style={styles.root}>
       <Backdrop />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={[styles.body, { paddingTop: insets.top + 10 }]} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <KeyboardAwareScrollView contentContainerStyle={[styles.body, { paddingTop: insets.top + 10 }]} keyboardShouldPersistTaps="handled" bottomOffset={24}>
           <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Close">
             <Ionicons name="close" size={26} color={C.muted} />
           </Pressable>
@@ -75,7 +76,7 @@ export default function PlanEditor() {
               </Pressable>
             ) : null}
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollView>
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
           <Button
             title="Save plan"

@@ -3,7 +3,7 @@
  * Request text is processed in memory and never written to the database or logs.
  */
 
-export type AiAction = 'plan' | 'tidy' | 'reply' | 'week' | 'suggest' | 'steps';
+export type AiAction = 'plan' | 'tidy' | 'reply' | 'week' | 'suggest' | 'steps' | 'fix';
 export type AiGenerate = (action: AiAction, payload: Record<string, unknown>) => Promise<unknown>;
 
 const SYSTEM = `You are Lau, the warm little diya (clay lamp) inside the Diya app: a private nightly diary and next-day planner.
@@ -39,6 +39,16 @@ Spoken plan: """${String(p.text ?? '').slice(0, 2000)}"""`,
       },
       required: ['tasks'],
     },
+  },
+  fix: {
+    temperature: 0.1,
+    prompt: (p) => `This sentence came from phone speech recognition (language ${String(p.lang ?? 'en-IN').slice(0, 10)}) and may contain misheard words.
+Fix ONLY clear recognition mistakes: words that sound alike but make no sense here, names, split or joined words, missing punctuation and capitals.
+Keep the speaker's exact words, meaning, tone and language. Hinglish stays Hinglish in Latin letters. Never add, remove or rephrase anything else.
+Words this person often uses: ${JSON.stringify((p.hints ?? []) as string[]).slice(0, 800)}
+Context before it: """${String(p.before ?? '').slice(-300)}"""
+Heard: """${String(p.text ?? '').slice(0, 800)}"""`,
+    schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
   },
   tidy: {
     temperature: 0.4,

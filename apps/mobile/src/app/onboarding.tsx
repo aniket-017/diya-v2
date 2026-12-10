@@ -3,7 +3,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
 import {
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   StyleSheet,
   TextInput,
@@ -12,6 +11,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, T } from '@/components/ui';
@@ -45,7 +45,7 @@ export default function Onboarding() {
 
   if (askName) {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
+      <KeyboardAvoidingView behavior="padding" style={styles.root}>
         <Image source={img.onboard3} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '78%' }} contentFit="cover" contentPosition="bottom" />
         <LinearGradient colors={['rgba(14,11,31,0.9)', 'rgba(14,11,31,0.3)', C.night]} locations={[0, 0.5, 0.78]} style={StyleSheet.absoluteFill} />
         <View style={[styles.col, { paddingTop: insets.top + 70, maxWidth: MAX_W }]}>

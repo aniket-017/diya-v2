@@ -5,15 +5,16 @@ import {
 } from '@expo-google-fonts/fraunces';
 import { Caveat_500Medium, Caveat_700Bold } from '@expo-google-fonts/caveat';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
-import { DarkTheme, ThemeProvider } from 'expo-router';
-import { Stack } from 'expo-router';
+import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { LockScreen } from '@/components/lock-screen';
+import { startNotificationRouting, startNotificationSync } from '@/lib/device';
 import { startLockSync } from '@/lib/lock';
 import { useHydrated, useStore } from '@/lib/store';
 import { C } from '@/theme';
@@ -50,6 +51,18 @@ export default function RootLayout() {
     return startLockSync();
   }, [hydrated]);
 
+  // Nightly reminders + "finish Diya Lock" nudges follow the diary state.
+  useEffect(() => {
+    if (!hydrated || !onboarded) return;
+    return startNotificationSync(useStore.subscribe);
+  }, [hydrated, onboarded]);
+
+  // Tapping a notification opens its screen (the ritual, Diya Lock setup, today's plan).
+  useEffect(() => {
+    if (!ready || !onboarded) return;
+    return startNotificationRouting((url) => setTimeout(() => router.push(url as never), 300));
+  }, [ready, onboarded]);
+
   // Re-lock when the app goes to the background.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -62,6 +75,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: C.night }}>
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.night }, animation: 'fade' }}>
@@ -84,6 +98,7 @@ export default function RootLayout() {
         </Stack>
         {onboarded && lockEnabled && !unlocked ? <LockScreen onUnlock={() => setUnlocked(true)} /> : null}
       </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

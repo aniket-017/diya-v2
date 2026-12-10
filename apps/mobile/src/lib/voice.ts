@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { useCallback, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { deviceVoiceLang } from './languages';
 import { useStore } from './store';
@@ -76,7 +77,27 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
         return;
       }
       active.current = true;
-      ExpoSpeechRecognitionModule.start({ lang, interimResults: true, continuous: true, addsPunctuation: true });
+      ExpoSpeechRecognitionModule.start({
+        lang,
+        interimResults: true,
+        continuous: true,
+        addsPunctuation: true,
+        maxAlternatives: 1,
+        // the user's own words (goals, tasks, name) so names and jargon come out right
+        contextualStrings: voiceHints(),
+        // cloud recognition is much more accurate than on-device models
+        requiresOnDeviceRecognition: false,
+        androidRecognitionServicePackage: googleService(),
+        androidIntentOptions: {
+          EXTRA_LANGUAGE_MODEL: 'free_form',
+          // don't cut people off mid-thought
+          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 2500,
+          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 2000,
+          EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 3000,
+          EXTRA_MASK_OFFENSIVE_WORDS: false,
+        },
+        iosTaskHint: 'dictation',
+      });
     } catch {
       active.current = false;
       setError('Voice typing isn’t available on this device.');
@@ -90,4 +111,29 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
   }, []);
 
   return { listening, partial, error, start, stop, toggle: () => (listening ? stop() : start()) };
+}
+
+/** Android: prefer Google's speech service (most accurate, handles Indian accents) when it's installed. */
+function googleService(): string | undefined {
+  if (Platform.OS !== 'android' || !ExpoSpeechRecognitionModule) return undefined;
+  try {
+    const services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices();
+    return services.includes('com.google.android.googlequicksearchbox') ? 'com.google.android.googlequicksearchbox' : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Words this user is likely to say: their name, goal titles and recent task titles. */
+function voiceHints(): string[] {
+  const s = useStore.getState();
+  const words = new Set<string>();
+  if (s.name) words.add(s.name);
+  s.goals.forEach((g) => words.add(g.title));
+  [...s.tasks]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 60)
+    .forEach((t) => words.add(t.title));
+  ['Diya', 'Lau', 'tomorrow', 'gym', 'standup', 'meeting', 'call', 'deadline'].forEach((w) => words.add(w));
+  return [...words].filter((w) => w.length <= 60).slice(0, 90);
 }

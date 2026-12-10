@@ -7,12 +7,15 @@ import { greeting, minuteLabel, parseDay } from '@diya/core';
 
 import { Diya } from '@/components/diya';
 import { GoalStrip } from '@/components/goal-strip';
+import { LockNudge } from '@/components/lock-nudge';
+import { LockProgress, LockSteps } from '@/components/lock-steps';
 import { DayTimeline } from '@/components/timeline';
 import { Button, Card, Screen, T } from '@/components/ui';
 import { img } from '@/lib/assets';
 import { useToday } from '@/lib/derived';
 import { currentLockReason } from '@/lib/lock';
 import { useStore } from '@/lib/store';
+import { useLockHealth } from '@/lib/use-lock-health';
 import { C, F } from '@/theme';
 
 export default function Today() {
@@ -24,7 +27,9 @@ export default function Today() {
   const t = useToday();
   const date = parseDay(t.today).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const locked = currentLockReason();
-  const lockOn = lock.enabled && lock.apps.length > 0;
+  const health = useLockHealth();
+  // On the Android app the lock only counts when all 3 steps are done (permission, apps, switch).
+  const lockOn = health.supported ? health.ready : lock.enabled && lock.apps.length > 0;
 
   const head = t.ritualDone
     ? { title: 'Tonight’s diya is lit', sub: t.tomorrowPlan.length ? `Tomorrow’s plan is set (${t.tomorrowPlan.length} ${t.tomorrowPlan.length === 1 ? 'task' : 'tasks'}) · apps unlocked` : 'Apps unlocked. Rest well.' }
@@ -163,7 +168,36 @@ export default function Today() {
         <GoalStrip today={t.today} />
       </View>
 
-      {!lockOn ? (
+      {!lockOn && health.supported ? (
+        <Card style={styles.lockCard}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={styles.setupIcon}>
+              <Ionicons name="lock-open" size={20} color={C.flame} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <T v="h2" style={{ fontSize: 16 }}>
+                Your apps aren’t locked yet
+              </T>
+              <T v="caption" style={{ marginTop: 2 }}>
+                Finish Diya Lock so they rest until you light your diya
+              </T>
+            </View>
+          </View>
+          <View style={{ marginTop: 14 }}>
+            <LockProgress health={health} />
+          </View>
+          <View style={{ marginTop: 12 }}>
+            <LockSteps health={health} compact />
+          </View>
+          <Button
+            kind="soft"
+            title={health.doneCount ? 'Continue setup' : 'Set up Diya Lock'}
+            icon={<Ionicons name="arrow-forward" size={17} color={C.text} />}
+            onPress={() => router.push('/lock-setup')}
+            style={{ marginTop: 14 }}
+          />
+        </Card>
+      ) : !lockOn ? (
         <Pressable onPress={() => router.push('/lock-setup')}>
           <Card style={styles.setup}>
             <View style={styles.setupIcon}>
@@ -189,6 +223,7 @@ export default function Today() {
           </T>
         </Pressable>
       ) : null}
+      <LockNudge />
     </Screen>
   );
 }
@@ -203,6 +238,7 @@ const LINES_UNLIT = [
 const LINES_LIT = ['Proud of you.', 'Tomorrow’s already decided. Sleep well.', 'That glow? You did that. 🔥', 'See you tomorrow night.', 'You showed up again.'];
 
 const styles = StyleSheet.create({
+  lockCard: { marginTop: 22, borderWidth: 1, borderColor: 'rgba(255,178,44,0.3)' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.14)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.3)' },
   streakTxt: { fontFamily: F.bold, fontSize: 14, color: C.flame },

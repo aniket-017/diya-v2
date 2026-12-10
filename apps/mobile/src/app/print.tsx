@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addDays, dayKey, parseDay, type DayKey } from '@diya/core';
 
@@ -82,7 +83,7 @@ export default function PrintScreen() {
   return (
     <View style={styles.root}>
       <Backdrop />
-      <ScrollView contentContainerStyle={[styles.body, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 30 }]}>
+      <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={[styles.body, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 30 }]}>
         <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Close">
           <Ionicons name="close" size={26} color={C.muted} />
         </Pressable>
@@ -146,7 +147,7 @@ export default function PrintScreen() {
             <Button kind="ghost" title="Print" icon={<Ionicons name="print-outline" size={19} color={C.text} />} loading={busy === 'print'} disabled={!days.length || !!busy} onPress={() => run('print')} />
           ) : null}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

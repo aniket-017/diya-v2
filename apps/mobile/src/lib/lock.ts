@@ -64,7 +64,7 @@ export function currentLockReason() {
 export function lockStatus(serviceOn: boolean): { ok: boolean; text: string } {
   const s = useStore.getState();
   if (!lockSupported) return { ok: false, text: 'This is Expo Go or the web. The lock only works in the installed Android app build (APK/AAB).' };
-  if (!serviceOn) return { ok: false, text: 'Diya Lock is off in Android Accessibility settings. Tap “Agree & turn on”.' };
+  if (!serviceOn) return { ok: false, text: 'Diya Lock is off in Android Accessibility settings. Tap “Agree & open settings” and follow the 4 steps.' };
   if (!s.lock.apps.length) return { ok: false, text: 'No apps chosen yet. Pick at least one app below.' };
   if (!s.lock.enabled) return { ok: false, text: 'The main switch at the bottom is off.' };
   const c = buildLockConfig();
@@ -78,4 +78,39 @@ export function lockStatus(serviceOn: boolean): { ok: boolean; text: string } {
   const night = m >= s.lock.nightMinute || m < s.lock.dayStartMinute;
   if (night && s.ritualDays.includes(rd)) return { ok: true, text: 'Ready. Apps are unlocked because you already lit tonight’s diya. They lock again tomorrow night.' };
   return { ok: true, text: `Ready. Apps lock tonight at ${minuteLabel(s.lock.nightMinute)}. Use “Test the lock” to try it now.` };
+}
+
+export type LockStepKey = 'permission' | 'apps' | 'on';
+export interface LockHealth {
+  /** the real lock can run here (Android app build) */
+  supported: boolean;
+  serviceOn: boolean;
+  steps: { key: LockStepKey; title: string; sub: string; done: boolean }[];
+  doneCount: number;
+  /** everything needed for apps to actually lock */
+  ready: boolean;
+}
+
+/** Which of the 3 setup steps are done. `serviceOn` comes from the native check (see useLockHealth). */
+export function lockHealth(serviceOn: boolean): LockHealth {
+  const s = useStore.getState();
+  const apps = s.lock.apps;
+  const names = apps.slice(0, 2).map((a) => a.label).join(', ') + (apps.length > 2 ? ` +${apps.length - 2}` : '');
+  const steps = [
+    {
+      key: 'permission' as const,
+      title: 'Allow Diya Lock',
+      sub: serviceOn ? 'Allowed in Accessibility settings' : 'One switch in Accessibility settings',
+      done: serviceOn,
+    },
+    { key: 'apps' as const, title: 'Pick the apps to lock', sub: apps.length ? names : 'Instagram, YouTube, games…', done: apps.length > 0 },
+    {
+      key: 'on' as const,
+      title: 'Turn the lock on',
+      sub: s.lock.enabled ? `Locks every night at ${minuteLabel(s.lock.nightMinute)}` : 'The main switch at the bottom',
+      done: s.lock.enabled,
+    },
+  ];
+  const doneCount = steps.filter((x) => x.done).length;
+  return { supported: lockSupported, serviceOn, steps, doneCount, ready: doneCount === 3 };
 }

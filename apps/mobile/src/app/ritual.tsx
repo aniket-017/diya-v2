@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { activeGoals, addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
@@ -13,7 +14,8 @@ import { HoldToLight } from '@/components/hold-to-light';
 import { SpeakPlan } from '@/components/speak-plan';
 import { Suggestions } from '@/components/suggestions';
 import { VoiceButton } from '@/components/voice-button';
-import { aiOnline, tidyReflection } from '@/lib/ai';
+import { aiOnline, fixSpoken, tidyReflection } from '@/lib/ai';
+import { deviceVoiceLang } from '@/lib/languages';
 import { PlanRow } from '@/components/plan-row';
 import { Backdrop, Button, T } from '@/components/ui';
 import { ActivityIndicator } from 'react-native';
@@ -78,7 +80,16 @@ export default function Ritual() {
     ]);
   };
 
-  const appendSpoken = (said: string) => setText((prev) => (prev ? `${prev.trimEnd()} ${said}` : said));
+  const voiceLang = useStore((s) => s.voiceLang) ?? deviceVoiceLang();
+  const appendSpoken = (said: string) => {
+    const put = (x: string) => setText((prev) => (prev ? `${prev.trimEnd()} ${x}` : x));
+    put(said);
+    if (!aiOnline()) return;
+    // shown at once; the corrected version swaps in when AI answers
+    fixSpoken(said, text, voiceLang).then((fixed) => {
+      if (fixed !== said) setText((prev) => (prev.endsWith(said) ? prev.slice(0, prev.length - said.length) + fixed : prev));
+    });
+  };
 
   const tidy = async () => {
     setTidying(true);
@@ -119,7 +130,7 @@ export default function Ritual() {
     haptic.success();
     const filled = plan.filter((p) => p.title.trim());
     completeRitual({ text, mood: mood!, tags, plan: filled, photo });
-    if (taskAlerts) scheduleTaskAlerts(filled.map((p) => ({ title: p.title, day: addDays(t.today, 1), startMinute: p.startMinute }))).catch(() => {});
+    if (taskAlerts) scheduleTaskAlerts(filled.map((p) => ({ title: p.title, day: addDays(t.today, 1), startMinute: p.startMinute, durationMin: p.durationMin }))).catch(() => {});
     router.replace({ pathname: '/lit', params: params.app ? { app: params.app } : {} });
   };
 
@@ -135,7 +146,7 @@ export default function Ritual() {
   return (
     <View style={styles.root}>
       <Backdrop />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={[styles.top, { paddingTop: insets.top + 10 }]}>
           <Pressable onPress={() => (step ? setStep(step - 1) : router.back())} hitSlop={12} accessibilityLabel={step ? 'Back' : 'Close'}>
             <Ionicons name={step ? 'chevron-back' : 'close'} size={26} color={C.muted} />
@@ -151,7 +162,7 @@ export default function Ritual() {
           <View style={{ width: 26 }} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bottomOffset={24}>
           {step === 0 ? (
             <Animated.View entering={FadeInRight.duration(250)} key="s0">
               <View style={{ alignItems: 'center', marginBottom: 4 }}>
@@ -328,7 +339,7 @@ export default function Ritual() {
               ) : null}
             </Animated.View>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
           {step === 2 ? (

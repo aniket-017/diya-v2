@@ -82,6 +82,9 @@ interface State {
   goals: Goal[];
   /** speech recognition language (BCP-47); null = follow the phone's language */
   voiceLang: string | null;
+  /** when the "finish Diya Lock" sheet was last dismissed */
+  lockNudgeAt: number;
+  snoozeLockNudge: () => void;
 
   addGoal: (g: { title: string; horizon: GoalHorizon; icon: GoalIcon; targetDay: DayKey | null }) => Goal;
   updateGoal: (id: string, patch: Partial<Omit<Goal, 'id' | 'createdAt'>>) => void;
@@ -139,6 +142,7 @@ const initial = {
   demo: false,
   goals: [] as Goal[],
   voiceLang: null as string | null,
+  lockNudgeAt: 0,
 };
 
 export const useStore = create<State>()(
@@ -253,6 +257,7 @@ export const useStore = create<State>()(
       ackMorning: () => set({ morningAck: ritualDay(new Date(), get().lock.dayStartMinute) }),
 
       setLock: (patch) => set({ lock: { ...get().lock, ...patch } }),
+      snoozeLockNudge: () => set({ lockNudgeAt: Date.now() }),
 
       useEmergency: (minutes = EMERGENCY_MINUTES) => {
         const now = Date.now();
@@ -339,7 +344,7 @@ export const useStore = create<State>()(
     {
       name: 'diya-store-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang }) => ({
+      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang, lockNudgeAt }) => ({
         name,
         onboarded,
         appLock,
@@ -359,6 +364,7 @@ export const useStore = create<State>()(
         demo,
         goals,
         voiceLang,
+        lockNudgeAt,
       }),
     },
   ),

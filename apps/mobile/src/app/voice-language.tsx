@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop, Card, T } from '@/components/ui';
@@ -28,7 +29,7 @@ export default function VoiceLanguage() {
   return (
     <View style={styles.root}>
       <Backdrop />
-      <ScrollView contentContainerStyle={[styles.body, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 30 }]} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={[styles.body, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 30 }]} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Close">
           <Ionicons name="close" size={26} color={C.muted} />
         </Pressable>
@@ -55,7 +56,7 @@ export default function VoiceLanguage() {
         <T v="caption" style={{ marginTop: 14, textAlign: 'center' }}>
           If a language doesn’t work, add it in your phone’s settings: Google app → Voice (Android) or Siri & Dictation (iPhone).
         </T>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

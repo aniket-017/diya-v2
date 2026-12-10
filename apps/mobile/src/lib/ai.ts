@@ -55,6 +55,21 @@ export async function planFromSpeech(text: string, dayStart = 9 * 60): Promise<{
 }
 
 /** Rambling voice note → one clean diary paragraph (keeps your words and language) + a suggested mood. */
+/**
+ * Fix speech-recognition mistakes in one spoken sentence (AI assist on).
+ * Falls back to the raw text instantly if AI is off, slow or unsure.
+ */
+export async function fixSpoken(text: string, before: string, lang: string): Promise<string> {
+  if (!aiOnline() || text.trim().split(/\s+/).length < 3) return text;
+  const s = useStore.getState();
+  const hints = [s.name, ...s.goals.map((g) => g.title), ...s.tasks.slice(-30).map((t) => t.title)].filter(Boolean);
+  const r = await Promise.race([call<{ text: string }>('fix', { text, before, lang, hints }), new Promise<null>((res) => setTimeout(() => res(null), 4000))]);
+  const fixed = r?.text?.trim();
+  // guard against rewrites: accept only small corrections
+  if (!fixed || fixed.length > text.length * 1.4 + 10 || fixed.length < text.length * 0.6) return text;
+  return fixed;
+}
+
 export async function tidyReflection(text: string): Promise<{ text: string; mood?: Mood } | null> {
   const r = await call<{ text: string; mood?: number }>('tidy', { text });
   if (!r?.text) return null;
