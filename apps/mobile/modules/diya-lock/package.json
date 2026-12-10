@@ -1,0 +1,7 @@
+{
+  "name": "diya-lock",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/DiyaLockModule.ts",
+  "types": "src/DiyaLockModule.ts"
+}
