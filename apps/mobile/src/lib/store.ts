@@ -84,6 +84,9 @@ interface State {
   voiceLang: string | null;
   /** when the "finish Diya Lock" sheet was last dismissed */
   lockNudgeAt: number;
+  /** ok'd sending voice recordings to the Diya server on phones without a speech service */
+  voiceCloudOk: boolean;
+  setVoiceCloudOk: (v: boolean) => void;
   snoozeLockNudge: () => void;
 
   addGoal: (g: { title: string; horizon: GoalHorizon; icon: GoalIcon; targetDay: DayKey | null }) => Goal;
@@ -143,6 +146,7 @@ const initial = {
   goals: [] as Goal[],
   voiceLang: null as string | null,
   lockNudgeAt: 0,
+  voiceCloudOk: false,
 };
 
 export const useStore = create<State>()(
@@ -258,6 +262,7 @@ export const useStore = create<State>()(
 
       setLock: (patch) => set({ lock: { ...get().lock, ...patch } }),
       snoozeLockNudge: () => set({ lockNudgeAt: Date.now() }),
+      setVoiceCloudOk: (v) => set({ voiceCloudOk: v }),
 
       useEmergency: (minutes = EMERGENCY_MINUTES) => {
         const now = Date.now();
@@ -344,7 +349,7 @@ export const useStore = create<State>()(
     {
       name: 'diya-store-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang, lockNudgeAt }) => ({
+      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang, lockNudgeAt, voiceCloudOk }) => ({
         name,
         onboarded,
         appLock,
@@ -365,6 +370,7 @@ export const useStore = create<State>()(
         goals,
         voiceLang,
         lockNudgeAt,
+        voiceCloudOk,
       }),
     },
   ),

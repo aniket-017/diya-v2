@@ -231,4 +231,14 @@ describe('Website (apps/frontend served by the API)', () => {
     assert.equal((await call('POST', '/v1/requests', undefined, { type: 'delete', email: 'not-an-email' })).status, 400);
     assert.equal((await call('POST', '/v1/requests', undefined, { type: 'support', email: 'a@b.co', message: 'Lock not working' })).status, 200);
   });
+
+  it('transcribes a short recording for phones without a speech service', async () => {
+    const r = await call('POST', '/v1/auth/anonymous', undefined, { name: 'Asha' });
+    const audio = Buffer.alloc(600, 7).toString('base64');
+    const ok = await call('POST', '/v1/hear', r.body.token, { audio, mime: 'audio/aac', lang: 'en-IN' });
+    assert.equal(ok.status, 200);
+    assert.equal(typeof ok.body.text, 'string');
+    assert.equal((await call('POST', '/v1/hear', r.body.token, { audio, mime: 'text/html' })).status, 400);
+    assert.equal((await call('POST', '/v1/hear', undefined, { audio, mime: 'audio/aac' })).status, 401);
+  });
 });

@@ -146,6 +146,11 @@ export const api = {
     return req('POST', '/v1/ai', { action, payload });
   },
 
+  /** Voice typing fallback: a short recording (base64) → text. Audio is transcribed in memory, never stored. */
+  async hear(audio: string, mime: string, lang: string, hints: string[]): Promise<{ text: string }> {
+    return req('POST', '/v1/hear', { audio, mime, lang, hints });
+  },
+
   /** The anonymous account id (from the stored token, no network). Shown in Me so support/deletion requests can find the account. */
   async accountId(): Promise<string | null> {
     const t = await getToken();

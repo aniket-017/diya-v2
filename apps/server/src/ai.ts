@@ -3,7 +3,7 @@
  * Request text is processed in memory and never written to the database or logs.
  */
 
-export type AiAction = 'plan' | 'tidy' | 'reply' | 'week' | 'suggest' | 'steps' | 'fix';
+export type AiAction = 'plan' | 'tidy' | 'reply' | 'week' | 'suggest' | 'steps' | 'fix' | 'hear';
 export type AiGenerate = (action: AiAction, payload: Record<string, unknown>) => Promise<unknown>;
 
 const SYSTEM = `You are Lau, the warm little diya (clay lamp) inside the Diya app: a private nightly diary and next-day planner.
@@ -48,6 +48,15 @@ Keep the speaker's exact words, meaning, tone and language. Hinglish stays Hingl
 Words this person often uses: ${JSON.stringify((p.hints ?? []) as string[]).slice(0, 800)}
 Context before it: """${String(p.before ?? '').slice(-300)}"""
 Heard: """${String(p.text ?? '').slice(0, 800)}"""`,
+    schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  },
+  // Voice typing for phones without a speech service: the app sends a short recording (payload.audio, base64).
+  hear: {
+    temperature: 0,
+    prompt: (p) => `Transcribe this voice note for the speaker's private diary or day plan, exactly as spoken.
+Expected language: ${String(p.lang ?? 'en-IN').slice(0, 10)} (people often mix Hindi and English: write Hinglish in Latin letters, Hindi/Marathi etc. in their own script if spoken that way).
+Add normal punctuation and capitals. Drop "um"/"uh". Do not summarise, translate, answer or add anything. If nothing is said, return an empty string.
+Words this person often uses: ${JSON.stringify((p.hints ?? []) as string[]).slice(0, 800)}`,
     schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
   },
   tidy: {
@@ -124,10 +133,18 @@ export function geminiGenerate(apiKey: string, model: string): AiGenerate {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: spec.prompt(payload) }] }],
+        contents: [
+          {
+            role: 'user',
+            parts:
+              typeof payload.audio === 'string'
+                ? [{ inlineData: { mimeType: String(payload.mime), data: payload.audio } }, { text: spec.prompt(payload) }]
+                : [{ text: spec.prompt(payload) }],
+          },
+        ],
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema: spec.schema, temperature: spec.temperature },
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(action === 'hear' ? 40000 : 20000),
     });
     if (!res.ok) throw new Error(`model error ${res.status}`);
     const out = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };

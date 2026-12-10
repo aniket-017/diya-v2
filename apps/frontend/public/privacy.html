@@ -81,7 +81,8 @@
   <h3>Accessibility service (Android, Diya Lock)</h3>
   <p>If you turn on Diya Lock, Diya uses Android’s Accessibility service <b>only</b> to detect which app has been opened, so it can show its own screen before an app you chose to lock during your locked hours. Diya does not read, collect or share the content of your screen, your typing or anything else, and no Accessibility data leaves your phone. You can turn it off any time in Android Settings → Accessibility.</p>
   <h3>Microphone and speech recognition</h3>
-  <p>Used only when you tap the microphone, to turn your voice into text. Speech recognition is performed by your phone’s speech service (Google on Android, Apple on iPhone), which may process the audio according to their own privacy terms. Diya does not record or keep audio.</p>
+  <p>Used only when you tap the microphone, to turn your voice into text. Speech recognition is normally performed by your phone’s speech service (Google on Android, Apple on iPhone), which may process the audio according to their own privacy terms.</p>
+  <p>Some Android phones have no speech service. On those phones only, and only after you tap <b>Allow</b> once, Diya records what you say while the microphone button is on (up to 2 minutes) and sends that recording over an encrypted connection to our server and Google’s Gemini API to write it down. The recording is processed in memory, is not stored or logged by us, and is deleted from your phone as soon as the text comes back.</p>
   <h3>Notifications</h3>
   <p>Used for your nightly reminder, task start-time nudges and buddy nudges. Reminders are scheduled on your phone; buddy nudges are delivered through Expo’s push service via Google Firebase Cloud Messaging or Apple Push Notification service.</p>
   <h3>Camera and photos</h3>

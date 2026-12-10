@@ -27,6 +27,8 @@ const app = await buildApp({
               }
             : action === 'fix'
               ? { text: String(p.text ?? '') }
+              : action === 'hear'
+              ? { text: '(dev AI) Heard you: finished the proposal and went for a walk.' }
               : action === 'steps'
               ? { steps: ['(dev AI) Define the finish line', '(dev AI) 30 min first session', '(dev AI) Book a weekly check-in'] }
               : { insight: '(dev AI) Solid week. Mornings are your strongest. Plan the hard task before 11.' },

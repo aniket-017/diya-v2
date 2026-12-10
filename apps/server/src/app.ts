@@ -206,6 +206,30 @@ export async function buildApp({ repo, config, ai, push }: Deps) {
     }
   });
 
+  /**
+   * Voice typing fallback: phones with no speech-recognition service send a short recording (≤ 2 min, base64).
+   * Transcribed in memory by Gemini; the audio is never stored or logged.
+   */
+  app.post('/v1/hear', { ...authed, bodyLimit: 4 * 1024 * 1024, config: { rateLimit: { max: 12, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!ai) return reply.code(503).send({ error: 'AI is not configured' });
+    const body = z
+      .object({
+        audio: z.string().min(200).max(3_500_000).regex(/^[A-Za-z0-9+/=]+$/),
+        mime: z.enum(['audio/aac', 'audio/mp4', 'audio/m4a', 'audio/mpeg', 'audio/wav', 'audio/webm', 'audio/ogg', 'audio/3gpp']),
+        lang: z.string().max(12).default('en-IN'),
+        hints: z.array(z.string().max(60)).max(90).default([]),
+      })
+      .parse(req.body);
+    const count = await repo.incAiUsage(req.userId, new Date().toISOString().slice(0, 10));
+    if (count > config.AI_DAILY_LIMIT) return reply.code(429).send({ error: 'daily AI limit reached' });
+    try {
+      const r = (await ai('hear', body)) as { text?: string };
+      return { text: String(r?.text ?? '').trim() };
+    } catch {
+      return reply.code(502).send({ error: 'Could not hear that, try again' });
+    }
+  });
+
   /* ---------- website support & invite preview (used by apps/frontend) ---------- */
   app.get('/v1/invites/:code/preview', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { code } = z.object({ code: z.string().trim().toUpperCase().max(16) }).parse(req.params);
