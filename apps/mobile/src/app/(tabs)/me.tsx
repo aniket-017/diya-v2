@@ -59,7 +59,7 @@ export default function Me() {
       <Card style={styles.group}>
         <Row
           icon="flag-outline"
-          title={activeGoals(s.goals).length ? activeGoals(s.goals).map((g) => `${g.emoji} ${g.title}`).join('  ·  ') : 'Set your goals'}
+          title={activeGoals(s.goals).length ? activeGoals(s.goals).map((g) => g.title).join('  ·  ') : 'Set your goals'}
           sub="Short-term and long-term · link tasks, get next steps"
           onPress={() => router.push('/goals')}
           chevron
@@ -136,6 +136,13 @@ export default function Me() {
             thumbColor="#fff"
           />
         </Row>
+      </Card>
+
+      <T v="label" style={styles.section}>
+        Your diary
+      </T>
+      <Card style={styles.group}>
+        <Row icon="print-outline" title="Print or save your diary" sub="A page, a range of dates, or everything, as a PDF" onPress={() => router.push('/print')} chevron />
       </Card>
 
       <T v="label" style={styles.section}>

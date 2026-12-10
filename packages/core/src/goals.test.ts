@@ -3,7 +3,7 @@ import { freeSlot, goalProgress, suggestPlan, type Goal } from './goals.ts';
 import type { Task } from './plan.ts';
 
 const today = '2026-12-10';
-const goal: Goal = { id: 'g1', title: 'Run a 10K', horizon: 'long', emoji: '🏃', targetDay: '2027-03-01', createdAt: Date.now() - 20 * 86400000, doneAt: null };
+const goal: Goal = { id: 'g1', title: 'Run a 10K', horizon: 'long', icon: 'run', targetDay: '2027-03-01', createdAt: Date.now() - 20 * 86400000, doneAt: null };
 const task = (day: string, title: string, done: boolean, extra: Partial<Task> = {}): Task => ({
   id: day + title, day, title, startMinute: 420, durationMin: 30, done, createdAt: 0, ...extra,
 });
@@ -50,3 +50,9 @@ assert.equal(freeSlot([], 435, 30), 450);
   assert.match(suggestPlan({ goals: [goal], tasks: [], today, planned: [] })[0].title, /Work on: Run a 10K/);
 }
 console.log('goals tests passed');
+
+// old goals saved with an emoji still get the right icon
+import { goalIcon } from './goals.ts';
+assert.equal(goalIcon({ emoji: '💼' } as Goal), 'work');
+assert.equal(goalIcon({ icon: 'mind' } as Goal), 'mind');
+assert.equal(goalIcon({} as Goal), 'target');

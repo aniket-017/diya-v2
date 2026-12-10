@@ -12,6 +12,7 @@ import {
   type EntryTag,
   type Goal,
   type GoalHorizon,
+  type GoalIcon,
   type Mood,
   type Pair,
   type Task,
@@ -82,7 +83,7 @@ interface State {
   /** speech recognition language (BCP-47); null = follow the phone's language */
   voiceLang: string | null;
 
-  addGoal: (g: { title: string; horizon: GoalHorizon; emoji: string; targetDay: DayKey | null }) => Goal;
+  addGoal: (g: { title: string; horizon: GoalHorizon; icon: GoalIcon; targetDay: DayKey | null }) => Goal;
   updateGoal: (id: string, patch: Partial<Omit<Goal, 'id' | 'createdAt'>>) => void;
   deleteGoal: (id: string) => void;
   /** add tasks to an existing day plan (e.g. AI next steps → tomorrow) */
@@ -216,8 +217,8 @@ export const useStore = create<State>()(
         set({ tasks: [...get().tasks.filter((t) => t.day !== day), ...next] });
       },
 
-      addGoal: ({ title, horizon, emoji, targetDay }) => {
-        const g: Goal = { id: uid(), title: title.trim().slice(0, 60), horizon, emoji, targetDay, createdAt: Date.now(), doneAt: null };
+      addGoal: ({ title, horizon, icon, targetDay }) => {
+        const g: Goal = { id: uid(), title: title.trim().slice(0, 60), horizon, icon, targetDay, createdAt: Date.now(), doneAt: null };
         set({ goals: [...get().goals, g] });
         return g;
       },
@@ -301,8 +302,8 @@ export const useStore = create<State>()(
         const sampleGoals: Goal[] = s0.goals.length
           ? s0.goals
           : [
-              { id: uid(), title: 'Get fit: walk every morning', horizon: 'long', emoji: '🏃', targetDay: addDays(t, 90), createdAt: Date.now() - 10 * 86400000, doneAt: null },
-              { id: uid(), title: 'Win the new client', horizon: 'short', emoji: '💼', targetDay: addDays(t, 14), createdAt: Date.now() - 8 * 86400000, doneAt: null },
+              { id: uid(), title: 'Get fit: walk every morning', horizon: 'long', icon: 'run', targetDay: addDays(t, 90), createdAt: Date.now() - 10 * 86400000, doneAt: null },
+              { id: uid(), title: 'Win the new client', horizon: 'short', icon: 'work', targetDay: addDays(t, 14), createdAt: Date.now() - 8 * 86400000, doneAt: null },
             ];
         const goalFor = (title: string) => (s0.goals.length ? undefined : title.startsWith('Morning walk') ? sampleGoals[0].id : title.startsWith('Proposal') || title.startsWith('Send the proposal') ? sampleGoals[1].id : undefined);
         for (let i = 1; i <= 6; i++) {

@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
+import { router } from 'expo-router';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { byTime, dayKey, minuteLabel, monthGrid, parseDay, type DayKey } from '@diya/core';
 
 import { Card, Screen, T } from '@/components/ui';
 import { moodImg } from '@/lib/assets';
+import { DiaryPage } from '@/components/diary-page';
 import { haptic } from '@/lib/device';
 import { deletePhoto, pickPhoto } from '@/lib/photos';
 import { useToday } from '@/lib/derived';
@@ -183,30 +185,21 @@ export default function Calendar() {
           </T>
           {selEntries.length ? (
             selEntries.map((e) => (
-              <Card key={e.id} style={{ marginBottom: 10 }}>
-                {e.photo ? (
-                  <Pressable onPress={() => photoFor(e.id, e.photo)} accessibilityLabel="Change photo">
-                    <Image source={{ uri: e.photo }} style={styles.bigPhoto} contentFit="cover" />
+              <View key={e.id} style={{ marginBottom: 14 }}>
+                <DiaryPage day={e.day} mood={e.mood} text={e.text} photo={e.photo} minLines={4} onPhotoPress={() => photoFor(e.id, e.photo)} />
+                <View style={styles.pageActions}>
+                  {!e.photo ? (
+                    <Pressable onPress={() => photoFor(e.id)} style={styles.pageBtn} hitSlop={6}>
+                      <Ionicons name="camera-outline" size={15} color={C.flame} />
+                      <T style={styles.pageBtnTxt}>Add a photo</T>
+                    </Pressable>
+                  ) : null}
+                  <Pressable onPress={() => router.push({ pathname: '/print', params: { day: e.day } })} style={styles.pageBtn} hitSlop={6}>
+                    <Ionicons name="print-outline" size={15} color={C.flame} />
+                    <T style={styles.pageBtnTxt}>Print this page</T>
                   </Pressable>
-                ) : null}
-                <View style={{ flexDirection: 'row', gap: 14 }}>
-                  <Image source={moodImg[e.mood]} style={{ width: 40, height: 40 }} contentFit="contain" />
-                  <View style={{ flex: 1 }}>
-                    <T v="serif" style={{ fontSize: 17, lineHeight: 25 }}>
-                      {e.text}
-                    </T>
-                    <T v="caption" style={{ marginTop: 6, color: moodMeta[e.mood].color }}>
-                      {moodMeta[e.mood].label} · {new Date(e.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-                    </T>
-                    {!e.photo ? (
-                      <Pressable onPress={() => photoFor(e.id)} style={styles.addPhoto} hitSlop={6}>
-                        <Ionicons name="camera-outline" size={14} color={C.flame} />
-                        <T style={{ fontFamily: F.semibold, fontSize: 12.5, color: C.flame }}>Add a photo</T>
-                      </Pressable>
-                    ) : null}
-                  </View>
                 </View>
-              </Card>
+              </View>
             ))
           ) : (
             <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
@@ -255,6 +248,9 @@ const styles = StyleSheet.create({
   dayToday: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   num: { fontFamily: F.medium, fontSize: 14, color: C.muted },
   cellPhoto: { width: '86%', height: '86%', borderRadius: 10 },
+  pageActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 },
+  pageBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.1)' },
+  pageBtnTxt: { fontFamily: F.semibold, fontSize: 12.5, color: C.flame },
   bigPhoto: { width: '100%', aspectRatio: 4 / 5, borderRadius: 16, marginBottom: 14 },
   addPhoto: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10, alignSelf: 'flex-start' },
   seg: { flexDirection: 'row', gap: 6, marginTop: 16, padding: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.05)', alignSelf: 'flex-start' },

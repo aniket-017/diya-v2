@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { durationLabel, minuteLabel, type DayKey, type Goal, type Mood, type PlanSuggestion } from '@diya/core';
 
+import { GoalIconImg } from '@/components/goal-icon';
 import { suggestTomorrow } from '@/lib/ai';
 import { img } from '@/lib/assets';
 import { haptic } from '@/lib/device';
@@ -83,9 +84,9 @@ export function Suggestions({
         const g = goals.find((x) => x.id === s.goalId);
         return (
           <Pressable key={s.title} onPress={() => take([s])} style={styles.row} accessibilityLabel={`Add ${s.title}`}>
+            {g ? <GoalIconImg goal={g} size={30} /> : null}
             <View style={{ flex: 1 }}>
               <Text style={styles.rowTitle} numberOfLines={1}>
-                {g ? `${g.emoji} ` : ''}
                 {s.title}
               </Text>
               <Text style={styles.rowSub} numberOfLines={1}>

@@ -1,13 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { activeGoals, addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
 
 import { MoodPicker } from '@/components/mood-picker';
+import { DiaryPage, WritingSparks } from '@/components/diary-page';
 import { Diya } from '@/components/diya';
 import { HoldToLight } from '@/components/hold-to-light';
 import { SpeakPlan } from '@/components/speak-plan';
@@ -57,6 +57,7 @@ export default function Ritual() {
   );
   const [openRow, setOpenRow] = useState<number | null>(null);
   const [partial, setPartial] = useState('');
+  const words = (text.trim().match(/\S+/g) ?? []).length;
   const [tidying, setTidying] = useState(false);
   const [photo, setPhoto] = useState<string | undefined>();
 
@@ -154,7 +155,7 @@ export default function Ritual() {
           {step === 0 ? (
             <Animated.View entering={FadeInRight.duration(250)} key="s0">
               <View style={{ alignItems: 'center', marginBottom: 4 }}>
-                <Diya source={mood ? moodImg[mood] : img.unlit} lit={!!mood} size={mood ? 120 : 104} />
+                <Diya source={mood ? moodImg[mood] : img.unlit} lit={!!mood} size={mood ? 120 : 104} intensity={Math.min(1, words / 40)} />
               </View>
               <T v="title" style={{ textAlign: 'center' }}>
                 How was today?
@@ -162,29 +163,54 @@ export default function Ritual() {
               <View style={{ marginTop: 16 }}>
                 <MoodPicker value={mood} onChange={setMood} />
               </View>
-              <View style={styles.box}>
-                <TextInput
-                  value={partial ? `${text}${text ? ' ' : ''}${partial}` : text}
+              {/* the diary page: write on paper; sparks rise with every new word */}
+              <View style={{ marginTop: 18 }}>
+                <DiaryPage
+                  day={t.today}
+                  mood={mood}
+                  text={text}
+                  partial={partial}
+                  photo={photo}
+                  editable
                   onChangeText={setText}
                   placeholder={lastQuestion ?? promptOfDay()}
-                  placeholderTextColor={C.dim}
-                  multiline
-                  maxLength={600}
-                  style={styles.input}
+                  onPhotoPress={addPhoto}
                 />
-                <View style={styles.boxFoot}>
-                  <T v="caption" style={{ fontSize: 12, flex: 1 }}>
-                    {lastQuestion ? 'Lau asked you this last night 🪔' : 'One honest line is enough. Or tap the mic and just talk.'}
-                  </T>
-                  {aiOnline() && text.trim().length > 40 ? (
-                    <Pressable onPress={tidy} disabled={tidying} style={styles.tidy} accessibilityLabel="Tidy with AI">
-                      {tidying ? <ActivityIndicator size="small" color={C.flame} /> : <Ionicons name="sparkles" size={14} color={C.flame} />}
-                      <T style={styles.tidyTxt}>Tidy</T>
-                    </Pressable>
-                  ) : null}
-                  <VoiceButton onText={appendSpoken} onPartial={setPartial} size={42} />
-                </View>
+                <WritingSparks count={words} />
               </View>
+              <View style={styles.tools}>
+                <T v="caption" style={{ fontSize: 12, flex: 1 }}>
+                  {words >= 3
+                    ? `✦ ${words} words · your diya is warming up`
+                    : lastQuestion
+                      ? 'Lau asked you this last night 🪔'
+                      : 'One honest line is enough. Or just talk.'}
+                </T>
+                {aiOnline() && text.trim().length > 40 ? (
+                  <Pressable onPress={tidy} disabled={tidying} style={styles.tidy} accessibilityLabel="Tidy with AI">
+                    {tidying ? <ActivityIndicator size="small" color={C.flame} /> : <Ionicons name="sparkles" size={14} color={C.flame} />}
+                    <T style={styles.tidyTxt}>Tidy</T>
+                  </Pressable>
+                ) : null}
+                <Pressable onPress={addPhoto} style={styles.camBtn} accessibilityLabel={photo ? 'Change photo' : 'Add a photo of today'}>
+                  <Ionicons name={photo ? 'images' : 'camera'} size={19} color={C.flame} />
+                </Pressable>
+                <VoiceButton onText={appendSpoken} onPartial={setPartial} size={42} />
+              </View>
+              {photo ? (
+                <Pressable
+                  onPress={() => {
+                    deletePhoto(photo);
+                    setPhoto(undefined);
+                  }}
+                  hitSlop={8}
+                  style={{ alignSelf: 'flex-end', marginTop: 4 }}
+                >
+                  <T v="caption" style={{ fontSize: 12 }}>
+                    Remove photo
+                  </T>
+                </Pressable>
+              ) : null}
               <View style={styles.tags}>
                 {TAGS.map((tg) => {
                   const on = tags.includes(tg.key);
@@ -200,34 +226,6 @@ export default function Ritual() {
                   );
                 })}
               </View>
-              {photo ? (
-                <View style={styles.photoWrap}>
-                  <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" />
-                  <View style={{ flex: 1, gap: 8 }}>
-                    <T v="caption">Today’s moment 📷{'\n'}Saved only on this phone.</T>
-                    <View style={{ flexDirection: 'row', gap: 14 }}>
-                      <Pressable onPress={addPhoto} hitSlop={8}>
-                        <T style={styles.photoAct}>Change</T>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          deletePhoto(photo);
-                          setPhoto(undefined);
-                        }}
-                        hitSlop={8}
-                      >
-                        <T style={[styles.photoAct, { color: C.muted }]}>Remove</T>
-                      </Pressable>
-                    </View>
-                  </View>
-                </View>
-              ) : (
-                <Pressable onPress={addPhoto} style={styles.addPhoto} accessibilityLabel="Add a photo of today">
-                  <Ionicons name="camera-outline" size={17} color={C.flame} />
-                  <T style={{ fontFamily: F.semibold, fontSize: 13.5, color: C.flame }}>Add a photo of today</T>
-                  <T v="caption" style={{ fontSize: 12 }}>optional</T>
-                </Pressable>
-              )}
             </Animated.View>
           ) : step === 1 ? (
             <Animated.View entering={FadeInRight.duration(250)} key="s1">
@@ -357,9 +355,6 @@ const styles = StyleSheet.create({
   barOn: { backgroundColor: C.flame },
   stepLbl: { fontFamily: F.medium, fontSize: 11, color: C.dim, textAlign: 'center' },
   body: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 30, width: '100%', maxWidth: MAX_W, alignSelf: 'center' },
-  box: { marginTop: 18, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', padding: 18 },
-  input: { minHeight: 110, color: C.text, fontFamily: F.serif, fontSize: 19, lineHeight: 28, textAlignVertical: 'top', outlineStyle: 'none' as never },
-  boxFoot: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
   tidy: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 34, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,178,44,0.45)' },
   tidyTxt: { fontFamily: F.semibold, fontSize: 13, color: C.flame },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
@@ -378,9 +373,7 @@ const styles = StyleSheet.create({
   carryOn: { backgroundColor: C.flame, borderColor: C.flame },
   carryTxt: { fontFamily: F.semibold, fontSize: 12, color: C.muted },
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 14, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,178,44,0.4)' },
-  addPhoto: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,178,44,0.4)' },
-  photoWrap: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 14, padding: 10, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.05)' },
-  photo: { width: 72, height: 90, borderRadius: 12 },
-  photoAct: { fontFamily: F.semibold, fontSize: 13.5, color: C.flame },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  camBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,178,44,0.12)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.35)' },
   footer: { paddingHorizontal: 20, paddingTop: 10, width: '100%', maxWidth: MAX_W, alignSelf: 'center' },
 });

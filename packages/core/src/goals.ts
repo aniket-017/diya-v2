@@ -13,7 +13,10 @@ export interface Goal {
   title: string;
   /** short = this week / month, long = months / a year */
   horizon: GoalHorizon;
-  emoji: string;
+  /** picture for the goal (one of GOAL_ICONS) */
+  icon: GoalIcon;
+  /** @deprecated goals saved before icons existed; mapped by goalIcon() */
+  emoji?: string;
   /** optional deadline */
   targetDay: DayKey | null;
   createdAt: number;
@@ -22,7 +25,25 @@ export interface Goal {
 }
 
 export const MAX_ACTIVE_GOALS = 3;
-export const GOAL_EMOJIS = ['🎯', '💪', '🏃', '📚', '💼', '💰', '🧘', '❤️', '✍️', '🌱', '🗣️', '🎨'] as const;
+export const GOAL_ICONS = ['target', 'run', 'strength', 'study', 'work', 'money', 'mind', 'heart', 'write', 'grow', 'talk', 'art'] as const;
+export type GoalIcon = (typeof GOAL_ICONS)[number];
+export const GOAL_ICON_LABEL: Record<GoalIcon, string> = {
+  target: 'Any goal',
+  run: 'Running',
+  strength: 'Fitness',
+  study: 'Learning',
+  work: 'Work',
+  money: 'Money',
+  mind: 'Calm',
+  heart: 'Love & family',
+  write: 'Writing',
+  grow: 'Growth',
+  talk: 'Language',
+  art: 'Creative',
+};
+const EMOJI_ICON: Record<string, GoalIcon> = { '🎯': 'target', '💪': 'strength', '🏃': 'run', '📚': 'study', '💼': 'work', '💰': 'money', '🧘': 'mind', '❤️': 'heart', '✍️': 'write', '🌱': 'grow', '🗣️': 'talk', '🎨': 'art' };
+/** The goal's icon (older goals stored an emoji instead). */
+export const goalIcon = (g: Pick<Goal, 'icon' | 'emoji'>): GoalIcon => g.icon ?? (g.emoji && EMOJI_ICON[g.emoji]) ?? 'target';
 
 /** Quick deadlines offered when creating a goal (days from today). */
 export const GOAL_TARGETS: { label: string; days: number | null; horizon: GoalHorizon }[] = [

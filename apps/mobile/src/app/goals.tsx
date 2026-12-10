@@ -7,7 +7,10 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import {
   addDays,
   freeSlot,
-  GOAL_EMOJIS,
+  GOAL_ICON_LABEL,
+  GOAL_ICONS,
+  goalIcon,
+  type GoalIcon,
   GOAL_TARGETS,
   goalProgress,
   MAX_ACTIVE_GOALS,
@@ -19,8 +22,9 @@ import {
 
 import { Image } from 'expo-image';
 
+import { GoalIconImg } from '@/components/goal-icon';
 import { Backdrop, Button, Card, T } from '@/components/ui';
-import { img } from '@/lib/assets';
+import { goalImg, img } from '@/lib/assets';
 import { aiOnline, goalSteps } from '@/lib/ai';
 import { useToday } from '@/lib/derived';
 import { haptic } from '@/lib/device';
@@ -86,7 +90,7 @@ export default function Goals() {
               <Card style={{ paddingVertical: 6 }}>
                 {achieved.map((g) => (
                   <View key={g.id} style={styles.doneRow}>
-                    <T style={{ fontSize: 20 }}>{g.emoji}</T>
+                    <GoalIconImg goal={g} size={34} />
                     <View style={{ flex: 1 }}>
                       <T style={{ fontFamily: F.semibold, fontSize: 14.5, color: C.text }}>{g.title}</T>
                       <T v="caption" style={{ fontSize: 12 }}>
@@ -158,7 +162,7 @@ function GoalCard({ p, today, onEdit }: { p: GoalProgress; today: string; onEdit
       <Card>
         <Pressable onPress={onEdit} style={styles.cardHead} accessibilityLabel={`Edit ${g.title}`}>
           <View style={styles.emoji}>
-            <T style={{ fontSize: 24 }}>{g.emoji}</T>
+            <GoalIconImg goal={g} size={44} />
           </View>
           <View style={{ flex: 1 }}>
             <T v="h2" style={{ fontSize: 16.5 }}>
@@ -232,7 +236,7 @@ function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) {
   const deleteGoal = useStore((s) => s.deleteGoal);
   const t = useToday();
   const [title, setTitle] = useState(goal?.title ?? '');
-  const [emoji, setEmoji] = useState(goal?.emoji ?? GOAL_EMOJIS[0]);
+  const [icon, setIcon] = useState<GoalIcon>(goal ? goalIcon(goal) : 'target');
   const [target, setTarget] = useState<number | null | 'keep'>(goal ? 'keep' : 30);
   const horizonFor = (days: number | null): GoalHorizon => GOAL_TARGETS.find((x) => x.days === days)?.horizon ?? 'long';
 
@@ -241,8 +245,8 @@ function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) {
     haptic.success();
     const targetDay = target === 'keep' ? (goal?.targetDay ?? null) : target === null ? null : addDays(t.today, target);
     const horizon = target === 'keep' ? (goal?.horizon ?? 'long') : horizonFor(target);
-    if (goal) updateGoal(goal.id, { title: title.trim(), emoji, targetDay, horizon });
-    else addGoal({ title, emoji, targetDay, horizon });
+    if (goal) updateGoal(goal.id, { title: title.trim(), icon, targetDay, horizon });
+    else addGoal({ title, icon, targetDay, horizon });
     onDone();
   };
   const remove = () => {
@@ -273,13 +277,16 @@ function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) {
         style={styles.input}
       />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 12 }}>
-        {GOAL_EMOJIS.map((e) => (
-          <Pressable key={e} onPress={() => setEmoji(e)} style={[styles.emojiPick, emoji === e && styles.emojiOn]}>
-            <T style={{ fontSize: 20 }}>{e}</T>
+        {GOAL_ICONS.map((ic) => (
+          <Pressable key={ic} onPress={() => setIcon(ic)} style={[styles.emojiPick, icon === ic && styles.emojiOn]} accessibilityLabel={GOAL_ICON_LABEL[ic]}>
+            <Image source={goalImg[ic]} style={{ width: 40, height: 40 }} contentFit="contain" />
           </Pressable>
         ))}
       </ScrollView>
-      <T v="caption" style={{ marginTop: 14, marginBottom: 8 }}>
+      <T v="caption" style={{ marginTop: 6, fontSize: 12, color: C.flame }}>
+        {GOAL_ICON_LABEL[icon]}
+      </T>
+      <T v="caption" style={{ marginTop: 12, marginBottom: 8 }}>
         By when?
       </T>
       <View style={styles.targets}>
@@ -314,7 +321,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, width: '100%', maxWidth: MAX_W, alignSelf: 'center' },
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 16, marginTop: 14, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,178,44,0.4)' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  emoji: { width: 46, height: 46, borderRadius: 15, backgroundColor: 'rgba(255,178,44,0.1)', alignItems: 'center', justifyContent: 'center' },
+  emoji: { width: 56, height: 56, borderRadius: 18, backgroundColor: 'rgba(255,178,44,0.1)', alignItems: 'center', justifyContent: 'center' },
   stats: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 6 },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.08)' },
@@ -330,7 +337,7 @@ const styles = StyleSheet.create({
   actTxt: { fontFamily: F.semibold, fontSize: 13, color: C.flame },
   doneRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   input: { color: C.text, fontFamily: F.semibold, fontSize: 17, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)', outlineStyle: 'none' as never },
-  emojiPick: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
+  emojiPick: { width: 54, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
   emojiOn: { backgroundColor: 'rgba(255,178,44,0.2)', borderWidth: 1, borderColor: C.flame },
   targets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },

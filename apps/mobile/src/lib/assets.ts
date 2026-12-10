@@ -1,4 +1,4 @@
-import type { DiyaState, Mood } from '@diya/core';
+import type { DiyaState, GoalIcon, Mood } from '@diya/core';
 
 export const img = {
   lit: require('../../assets/images/diya-lit.webp'),
@@ -35,3 +35,19 @@ export function diyaImage(state: DiyaState, streak = 0) {
   if (streak >= 30) return img.blazing;
   return img.lit;
 }
+
+/** Goal icons (ceramic & gold, same material as the lamp). */
+export const goalImg: Record<GoalIcon, number> = {
+  target: require('../../assets/images/goals/target.webp'),
+  run: require('../../assets/images/goals/run.webp'),
+  strength: require('../../assets/images/goals/strength.webp'),
+  study: require('../../assets/images/goals/study.webp'),
+  work: require('../../assets/images/goals/work.webp'),
+  money: require('../../assets/images/goals/money.webp'),
+  mind: require('../../assets/images/goals/mind.webp'),
+  heart: require('../../assets/images/goals/heart.webp'),
+  write: require('../../assets/images/goals/write.webp'),
+  grow: require('../../assets/images/goals/grow.webp'),
+  talk: require('../../assets/images/goals/talk.webp'),
+  art: require('../../assets/images/goals/art.webp'),
+};

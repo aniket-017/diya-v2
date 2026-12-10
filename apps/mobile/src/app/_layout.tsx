@@ -3,6 +3,7 @@ import {
   Fraunces_600SemiBold,
   Fraunces_600SemiBold_Italic,
 } from '@expo-google-fonts/fraunces';
+import { Caveat_500Medium, Caveat_700Bold } from '@expo-google-fonts/caveat';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
 import { DarkTheme, ThemeProvider } from 'expo-router';
 import { Stack } from 'expo-router';
@@ -30,6 +31,8 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    Caveat_500Medium,
+    Caveat_700Bold,
   });
   const hydrated = useHydrated();
   const onboarded = useStore((s) => s.onboarded);
@@ -73,6 +76,7 @@ export default function RootLayout() {
             <Stack.Screen name="invite" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="goals" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="voice-language" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="print" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />

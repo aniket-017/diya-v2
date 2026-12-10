@@ -29,7 +29,10 @@ export function Diya({
   delay = 0,
   pop = false,
   onPress,
+  intensity = 0,
 }: {
+  /** 0..1: extra warmth (e.g. grows as you write) */
+  intensity?: number;
   /** tap the lamp: it wiggles happily (and the screen can respond) */
   onPress?: () => void;
   source: ImageSource | number;
@@ -81,9 +84,13 @@ export function Diya({
     ],
     opacity: Math.min(1, enter.value * 1.4),
   }));
+  const boost = useSharedValue(intensity);
+  useEffect(() => {
+    boost.value = withSpring(intensity, { damping: 14 });
+  }, [intensity, boost]);
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: lit ? 0.45 + glow.value * 0.5 : 0,
-    transform: [{ scale: (0.85 + glow.value * 0.2) * enter.value }],
+    opacity: lit ? Math.min(1, 0.45 + glow.value * 0.5 + boost.value * 0.3) : 0,
+    transform: [{ scale: (0.85 + glow.value * 0.2 + boost.value * 0.35) * enter.value }],
   }));
 
   return (

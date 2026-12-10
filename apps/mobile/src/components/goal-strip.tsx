@@ -4,11 +4,12 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { activeGoals, addDays, goalProgress, type DayKey } from '@diya/core';
 
+import { GoalIconImg } from '@/components/goal-icon';
 import { Card } from '@/components/ui';
 import { useStore } from '@/lib/store';
 import { C, F } from '@/theme';
 
-/** Compact goal cards: emoji, title and the last 7 days. Tap → Goals screen. */
+/** Compact goal cards: icon, title and the last 7 days. Tap → Goals screen. */
 export function GoalStrip({ today, title = 'Your goals' }: { today: DayKey; title?: string }) {
   const goals = useStore((s) => s.goals);
   const tasks = useStore((s) => s.tasks);
@@ -44,7 +45,7 @@ export function GoalStrip({ today, title = 'Your goals' }: { today: DayKey; titl
           const doneDays = new Set(tasks.filter((t) => t.goalId === p.goal.id && t.done).map((t) => t.day));
           return (
             <Pressable key={p.goal.id} onPress={() => router.push('/goals')} style={[styles.card, list.length === 1 && { width: 300 }]}>
-              <Text style={{ fontSize: 22 }}>{p.goal.emoji}</Text>
+              <GoalIconImg goal={p.goal} size={38} />
               <Text style={styles.title} numberOfLines={2}>
                 {p.goal.title}
               </Text>
