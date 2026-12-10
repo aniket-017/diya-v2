@@ -1,6 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { greeting, minuteLabel, parseDay } from '@diya/core';
 
 import { Diya } from '@/components/diya';
@@ -32,46 +34,65 @@ export default function Today() {
         ? { title: `Apps lock at ${minuteLabel(lock.nightMinute)}`, sub: 'Reflect, review and plan tomorrow to keep them open' }
         : { title: 'Tonight: a 60-second ritual', sub: 'Reflect on today, plan tomorrow' };
 
+  // tap the lamp → Lau says something (a little moment of company)
+  const [bubble, setBubble] = useState<string | null>(null);
+  const bubbleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lines = t.ritualDone ? LINES_LIT : LINES_UNLIT;
+  const pet = () => {
+    const next = lines[Math.floor(Math.random() * lines.length)];
+    setBubble(next === bubble ? lines[(lines.indexOf(next) + 1) % lines.length] : next);
+    clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = setTimeout(() => setBubble(null), 3200);
+  };
+  const lamp = t.ritualDone ? (t.streak >= 30 ? img.blazing : img.content) : locked === 'night' ? img.dim : img.unlit;
+
   return (
     <Screen>
-      <T v="caption">{date}</T>
+      <View style={styles.topRow}>
+        <T v="caption">{date}</T>
+        {t.streak > 0 ? (
+          <View style={styles.streak}>
+            <Ionicons name="flame" size={14} color={C.flame} />
+            <T style={styles.streakTxt}>{t.streak}</T>
+          </View>
+        ) : null}
+      </View>
       <T v="display" style={{ marginTop: 4 }}>
-        {greeting(t.now)}, <T v="display" style={{ fontFamily: F.displayItalic, color: C.flame }}>{name}</T>
+        {greeting(t.now)},{'\n'}
+        <T v="display" style={{ fontFamily: F.displayItalic, color: C.flame }}>
+          {name}
+        </T>
       </T>
 
-      {/* Tonight / lock status */}
-      <Card style={styles.hero}>
-        <View style={styles.heroRow}>
-          <Diya source={t.ritualDone ? img.lit : img.unlit} lit={t.ritualDone} size={96} />
-          <View style={{ flex: 1 }}>
-            <T v="h2" style={{ fontSize: 17 }}>
-              {head.title}
-            </T>
-            <T v="caption" style={{ marginTop: 4 }}>
-              {head.sub}
-            </T>
-            {t.streak > 0 ? (
-              <View style={styles.streak}>
-                <Ionicons name="flame" size={13} color={C.flame} />
-                <T style={styles.streakTxt}>{t.streak}-day streak</T>
-              </View>
-            ) : null}
-          </View>
-        </View>
-        {!t.ritualDone ? (
-          <Button
-            title="Light tonight’s diya"
-            icon={<Ionicons name="flame" size={19} color="#2A1606" />}
-            onPress={() => router.push('/ritual')}
-            style={{ marginTop: 16 }}
-          />
-        ) : (
-          <Pressable onPress={() => router.push({ pathname: '/plan', params: { which: 'tomorrow' } })} style={styles.link}>
-            <T style={styles.linkTxt}>Edit tomorrow’s plan</T>
-            <Ionicons name="arrow-forward" size={15} color={C.flame} />
-          </Pressable>
-        )}
-      </Card>
+      {/* Tonight: the lamp is the hero */}
+      <View style={styles.stage}>
+        {bubble ? (
+          <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(250)} style={styles.bubble}>
+            <T style={styles.bubbleTxt}>{bubble}</T>
+            <View style={styles.bubbleTail} />
+          </Animated.View>
+        ) : null}
+        <Diya source={lamp} lit={t.ritualDone} size={210} onPress={pet} />
+      </View>
+      <T v="title" style={{ textAlign: 'center' }}>
+        {head.title}
+      </T>
+      <T v="body" style={{ textAlign: 'center', color: C.muted, marginTop: 6, paddingHorizontal: 12 }}>
+        {head.sub}
+      </T>
+      {!t.ritualDone ? (
+        <Button
+          title="Light tonight’s diya"
+          icon={<Ionicons name="flame" size={19} color="#2A1606" />}
+          onPress={() => router.push('/ritual')}
+          style={{ marginTop: 20 }}
+        />
+      ) : (
+        <Pressable onPress={() => router.push({ pathname: '/plan', params: { which: 'tomorrow' } })} style={styles.link}>
+          <T style={styles.linkTxt}>Edit tomorrow’s plan</T>
+          <Ionicons name="arrow-forward" size={15} color={C.flame} />
+        </Pressable>
+      )}
 
       {/* Today's plan */}
       <View style={styles.sectionHead}>
@@ -172,12 +193,24 @@ export default function Today() {
   );
 }
 
+const LINES_UNLIT = [
+  'I’m ready when you are 🌙',
+  '60 seconds. Just you and me.',
+  'Tell me about today?',
+  'Let’s decide tomorrow tonight.',
+  'I glow better with your words ✨',
+];
+const LINES_LIT = ['Proud of you.', 'Tomorrow’s already decided. Sleep well.', 'That glow? You did that. 🔥', 'See you tomorrow night.', 'You showed up again.'];
+
 const styles = StyleSheet.create({
-  hero: { marginTop: 20, padding: 16 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  streak: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
-  streakTxt: { fontFamily: F.semibold, fontSize: 12.5, color: C.flame },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, alignSelf: 'flex-start' },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.14)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.3)' },
+  streakTxt: { fontFamily: F.bold, fontSize: 14, color: C.flame },
+  stage: { alignItems: 'center', justifyContent: 'flex-end', height: 290, marginTop: 4 },
+  bubble: { position: 'absolute', top: 0, maxWidth: 260, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, backgroundColor: '#FFF6E5', zIndex: 2 },
+  bubbleTxt: { fontFamily: F.semibold, fontSize: 14.5, color: '#2A1606', textAlign: 'center' },
+  bubbleTail: { position: 'absolute', bottom: -6, alignSelf: 'center', width: 14, height: 14, backgroundColor: '#FFF6E5', transform: [{ rotate: '45deg' }] },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.12)' },
   linkTxt: { fontFamily: F.semibold, fontSize: 14, color: C.flame },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 28, marginBottom: 10 },
   nextChip: {

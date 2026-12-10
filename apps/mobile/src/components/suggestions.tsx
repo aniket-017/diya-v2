@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { durationLabel, minuteLabel, type DayKey, type Goal, type Mood, type PlanSuggestion } from '@diya/core';
 
 import { suggestTomorrow } from '@/lib/ai';
+import { img } from '@/lib/assets';
 import { haptic } from '@/lib/device';
 import type { PlanInput } from '@/lib/store';
 import { C, F } from '@/theme';
@@ -54,8 +56,8 @@ export function Suggestions({
   if (items === null)
     return (
       <View style={[styles.card, styles.loading]}>
-        <ActivityIndicator size="small" color={C.flame} />
-        <Text style={styles.sub}>Looking at your goals…</Text>
+        <Image source={img.thinking} style={{ width: 34, height: 34 }} contentFit="contain" />
+        <Text style={styles.sub}>Lau is looking at your goals…</Text>
       </View>
     );
   if (!shown.length) return null;

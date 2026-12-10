@@ -43,15 +43,17 @@ export default function Onboarding() {
     else setAskName(true);
   };
 
-  const imgH = Math.min(height * 0.5, w * 1.05);
-
   if (askName) {
     return (
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
-        <View style={[styles.col, { paddingTop: insets.top + 60, maxWidth: MAX_W }]}>
-          <Image source={img.content} style={{ width: 150, height: 150, alignSelf: 'center' }} contentFit="contain" />
-          <T v="title" style={{ textAlign: 'center', marginTop: 24 }}>
-            What should we call you?
+        <Image source={img.onboard3} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '78%' }} contentFit="cover" contentPosition="bottom" />
+        <LinearGradient colors={['rgba(14,11,31,0.9)', 'rgba(14,11,31,0.3)', C.night]} locations={[0, 0.5, 0.78]} style={StyleSheet.absoluteFill} />
+        <View style={[styles.col, { paddingTop: insets.top + 70, maxWidth: MAX_W }]}>
+          <T v="display" style={{ textAlign: 'center' }}>
+            Hi! I’m your diya.
+          </T>
+          <T v="title" style={{ textAlign: 'center', marginTop: 10, fontSize: 22, color: C.muted }}>
+            What should I call you?
           </T>
           <T v="caption" style={{ textAlign: 'center', marginTop: 8 }}>
             It’s just for you. Your diary never leaves this phone.
@@ -88,17 +90,20 @@ export default function Onboarding() {
           scrollEventThrottle={32}
           keyExtractor={(p) => p.title}
           getItemLayout={(_, i) => ({ length: w, offset: w * i, index: i })}
-          renderItem={({ item, index }) => (
-            <View style={{ width: w }}>
-              <View style={{ height: imgH + insets.top }}>
-                <Image source={item.image} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={index === 1 ? 'center' : 'top'} />
-                <LinearGradient colors={['transparent', C.night]} locations={[0.55, 1]} style={StyleSheet.absoluteFill} />
-              </View>
-              <View style={styles.col}>
-                <T v="display" style={{ textAlign: 'center' }}>
+          renderItem={({ item }) => (
+            <View style={{ width: w, height }}>
+              {/* full-screen painted scene; words sit in its sky */}
+              <Image source={item.image} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '82%' }} contentFit="cover" contentPosition="bottom" />
+              <LinearGradient
+                colors={['rgba(14,11,31,0.92)', 'rgba(14,11,31,0.2)', 'rgba(14,11,31,0)', C.night]}
+                locations={[0, 0.4, 0.62, 0.82]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={[styles.col, { paddingTop: insets.top + 64 }]}>
+                <T v="display" style={{ textAlign: 'center', fontSize: 38, lineHeight: 44 }}>
                   {item.title}
                 </T>
-                <T v="body" style={{ textAlign: 'center', color: C.muted, marginTop: 12, fontSize: 16, lineHeight: 24 }}>
+                <T v="body" style={{ textAlign: 'center', color: '#D9D2F5', marginTop: 14, fontSize: 16.5, lineHeight: 25 }}>
                   {item.body}
                 </T>
               </View>
@@ -121,7 +126,7 @@ export default function Onboarding() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.night },
   col: { paddingHorizontal: 28, width: '100%', alignSelf: 'center', flex: 1 },
-  footer: { paddingHorizontal: 24, gap: 22 },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24, gap: 22 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)' },
   dotOn: { width: 24, backgroundColor: C.flame },

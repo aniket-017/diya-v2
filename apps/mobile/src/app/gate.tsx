@@ -1,4 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,6 +31,8 @@ export default function Gate() {
   const t = useToday();
   const label = apps.find((a) => a.package === app)?.label ?? 'This app';
   const left = emergencyLeft();
+  // a different cheeky line each time: the screen people screen-record
+  const line = useMemo(() => NIGHT_LINES[Math.floor(Math.random() * NIGHT_LINES.length)](label), [label]);
 
   const leaveTo = () => {
     if (app && native?.openApp(app)) return;
@@ -69,7 +74,7 @@ export default function Gate() {
     const note = t.lastEntry;
     return (
       <View style={styles.root}>
-        <Backdrop />
+        <Backdrop scene="dawn" />
         <View style={[styles.wrap, { paddingTop: insets.top + 30, paddingBottom: insets.bottom + 20 }]}>
           <Animated.View entering={FadeInDown.duration(500)}>
             <T v="label" style={{ color: C.flame }}>
@@ -131,20 +136,18 @@ export default function Gate() {
 
   return (
     <View style={styles.root}>
-      <Backdrop />
-      <View style={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 20 }]}>
-        <View style={{ alignItems: 'center' }}>
-          <Diya source={img.unlit} size={190} lit={false} />
-          <T v="label" style={{ color: C.flame, marginTop: 18 }}>
+      <Image source={img.onboardNight} style={styles.scene} contentFit="cover" contentPosition="bottom" />
+      <LinearGradient colors={['rgba(14,11,31,0.9)', 'rgba(14,11,31,0.15)', 'rgba(14,11,31,0)', C.night]} locations={[0, 0.38, 0.6, 0.8]} style={StyleSheet.absoluteFill} />
+      <View style={[styles.wrap, { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 20 }]}>
+        <Animated.View entering={FadeInDown.duration(500)} style={{ alignItems: 'center' }}>
+          <T v="label" style={{ color: C.flame }}>
             Diya Lock · after {minuteLabel(useStore.getState().lock.nightMinute)}
           </T>
-          <T v="title" style={{ textAlign: 'center', marginTop: 8 }}>
-            {label} is resting 🌙
+          <T style={styles.night}>{line.title}</T>
+          <T v="body" style={{ textAlign: 'center', color: '#D9D2F5', marginTop: 10, maxWidth: 320, fontSize: 16, lineHeight: 24 }}>
+            {line.sub}
           </T>
-          <T v="body" style={{ textAlign: 'center', color: C.muted, marginTop: 8, maxWidth: 320 }}>
-            Light your diya first: one line about today, a quick review, and tomorrow’s plan. About 60 seconds.
-          </T>
-        </View>
+        </Animated.View>
         <View style={{ flex: 1 }} />
         <View style={{ gap: 12 }}>
           <Button
@@ -167,7 +170,17 @@ export default function Gate() {
   );
 }
 
+const NIGHT_LINES: ((app: string) => { title: string; sub: string })[] = [
+  (a) => ({ title: `${a} is asleep. 😴`, sub: 'Shh, it had a long day too. Light your diya and it wakes up.' }),
+  (a) => ({ title: `${a} can wait.`, sub: 'You come first tonight. 60 seconds: today, tomorrow, done.' }),
+  () => ({ title: 'Not so fast. 🔥', sub: 'Light your diya, then scroll all you want.' }),
+  (a) => ({ title: `${a} is resting 🌙`, sub: 'One line about today and tomorrow’s top 3. Then it’s all yours.' }),
+  () => ({ title: 'Plot twist: you first.', sub: 'Your diya is waiting. It takes about a minute.' }),
+];
+
 const styles = StyleSheet.create({
+  scene: { position: 'absolute', top: 0, left: 0, right: 0, height: '80%' },
+  night: { fontFamily: F.display, fontSize: 38, lineHeight: 44, color: C.text, textAlign: 'center', marginTop: 12, letterSpacing: -0.6 },
   root: { flex: 1, backgroundColor: C.night },
   wrap: { flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center', paddingHorizontal: 22 },
   note: { marginTop: 22, padding: 18 },

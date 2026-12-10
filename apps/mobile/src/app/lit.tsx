@@ -7,6 +7,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { MILESTONES, minuteLabel } from '@diya/core';
 
 import { Diya } from '@/components/diya';
+import { Embers } from '@/components/sky';
 import { Backdrop, Button, Card, T } from '@/components/ui';
 import { img } from '@/lib/assets';
 import { useToday } from '@/lib/derived';
@@ -53,7 +54,10 @@ export default function Lit() {
       <Backdrop />
       <View style={[styles.wrap, { paddingTop: insets.top + 30, paddingBottom: insets.bottom + 20 }]}>
         <View style={styles.center}>
-          <Diya source={milestone ? img.cheer : img.celebrate} size={reply ? 150 : 200} pop />
+          <View style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
+            <Embers width={reply ? 220 : 280} height={reply ? 220 : 300} />
+            <Diya source={milestone || t.streak >= 30 ? img.blazing : img.celebrate} size={reply ? 160 : 220} pop />
+          </View>
           <Animated.View entering={FadeInDown.delay(350).duration(500)} style={{ alignItems: 'center' }}>
             <T v="label" style={{ color: C.flame, marginTop: 18 }}>
               Your diya is lit

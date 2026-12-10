@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import {
@@ -15,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { img } from '@/lib/assets';
+import { Sky } from '@/components/sky';
 import { haptic } from '@/lib/device';
 import { C, F, MAX_W, R } from '@/theme';
 
@@ -52,22 +51,17 @@ export function Screen({
   );
 }
 
-/** Night sky with a soft warm glow at the top: the signature Diya background. */
-export function Backdrop() {
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <LinearGradient colors={['#1F1745', C.night, C.night]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
-      <Image source={img.skyGlow} style={styles.glow} contentFit="fill" />
-    </View>
-  );
+/** The painted night sky with twinkling stars: the signature Diya background. */
+export function Backdrop({ scene }: { scene?: 'night' | 'dawn' }) {
+  return <Sky scene={scene} />;
 }
 
 /* ---------- Text ---------- */
 
 type Variant = 'display' | 'title' | 'h2' | 'body' | 'label' | 'caption' | 'serif';
 const variants: Record<Variant, TextStyle> = {
-  display: { fontFamily: F.display, fontSize: 34, lineHeight: 40, color: C.text, letterSpacing: -0.5 },
-  title: { fontFamily: F.display, fontSize: 26, lineHeight: 32, color: C.text, letterSpacing: -0.3 },
+  display: { fontFamily: F.display, fontSize: 36, lineHeight: 42, color: C.text, letterSpacing: -0.6 },
+  title: { fontFamily: F.display, fontSize: 28, lineHeight: 34, color: C.text, letterSpacing: -0.4 },
   h2: { fontFamily: F.semibold, fontSize: 17, lineHeight: 22, color: C.text },
   body: { fontFamily: F.regular, fontSize: 15, lineHeight: 22, color: C.text },
   serif: { fontFamily: F.serif, fontSize: 18, lineHeight: 27, color: C.text },
@@ -145,13 +139,19 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.night },
   scroll: { flexGrow: 1, alignItems: 'center' },
   inner: { width: '100%', maxWidth: MAX_W, paddingHorizontal: 20 },
-  glow: { position: 'absolute', top: -260, alignSelf: 'center', width: 760, height: 560 },
   btn: { height: 58, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   btnShadow: { shadowColor: '#FF9A2E', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
   btnRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   btnText: { fontFamily: F.bold, fontSize: 16, color: '#2A1606' },
   ghost: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
   soft: { backgroundColor: 'rgba(255,255,255,0.07)' },
-  card: { backgroundColor: 'rgba(255,255,255,0.045)', borderColor: C.line, borderWidth: 1, borderRadius: R.lg, padding: 18 },
+  card: {
+    backgroundColor: 'rgba(30,24,64,0.55)',
+    borderColor: 'rgba(255,255,255,0.07)',
+    borderTopColor: 'rgba(255,255,255,0.13)',
+    borderWidth: 1,
+    borderRadius: 26,
+    padding: 18,
+  },
   pill: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: R.pill },
 });

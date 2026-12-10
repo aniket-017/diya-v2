@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import {
@@ -17,7 +17,10 @@ import {
   type GoalProgress,
 } from '@diya/core';
 
+import { Image } from 'expo-image';
+
 import { Backdrop, Button, Card, T } from '@/components/ui';
+import { img } from '@/lib/assets';
 import { aiOnline, goalSteps } from '@/lib/ai';
 import { useToday } from '@/lib/derived';
 import { haptic } from '@/lib/device';
@@ -205,7 +208,7 @@ function GoalCard({ p, today, onEdit }: { p: GoalProgress; today: string; onEdit
         <View style={styles.actions}>
           {!steps ? (
             <Pressable onPress={askSteps} disabled={busy} style={styles.act}>
-              {busy ? <ActivityIndicator size="small" color={C.flame} /> : <Ionicons name="sparkles" size={15} color={C.flame} />}
+              {busy ? <Image source={img.thinking} style={{ width: 22, height: 22 }} contentFit="contain" /> : <Ionicons name="sparkles" size={15} color={C.flame} />}
               <T style={styles.actTxt}>{busy ? 'Thinking…' : 'Plan next steps'}</T>
             </Pressable>
           ) : (

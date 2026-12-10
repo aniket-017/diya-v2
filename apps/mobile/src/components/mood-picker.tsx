@@ -25,7 +25,7 @@ export function MoodPicker({ value, onChange }: { value: Mood | null; onChange: 
             }}
             style={[styles.item, on && { backgroundColor: 'rgba(255,255,255,0.08)', borderColor: moodMeta[m].color }]}
           >
-            <Image source={moodImg[m]} style={[styles.img, faded && { opacity: 0.45 }]} contentFit="contain" />
+            <Image source={moodImg[m]} style={[styles.img, faded && { opacity: 0.55 }]} contentFit="contain" />
             <Text style={[styles.lbl, on && { color: moodMeta[m].color }]}>{moodMeta[m].label}</Text>
           </Pressable>
         );
@@ -44,6 +44,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
-  img: { width: 46, height: 46 },
+  img: { width: 56, height: 56 },
   lbl: { fontFamily: F.medium, fontSize: 11.5, color: C.muted, marginTop: 6 },
 });

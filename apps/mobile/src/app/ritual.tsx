@@ -8,6 +8,8 @@ import Animated, { FadeInRight } from 'react-native-reanimated';
 import { activeGoals, addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
 
 import { MoodPicker } from '@/components/mood-picker';
+import { Diya } from '@/components/diya';
+import { HoldToLight } from '@/components/hold-to-light';
 import { SpeakPlan } from '@/components/speak-plan';
 import { Suggestions } from '@/components/suggestions';
 import { VoiceButton } from '@/components/voice-button';
@@ -16,6 +18,7 @@ import { PlanRow } from '@/components/plan-row';
 import { Backdrop, Button, T } from '@/components/ui';
 import { ActivityIndicator } from 'react-native';
 import { useToday } from '@/lib/derived';
+import { img, moodImg } from '@/lib/assets';
 import { haptic, scheduleTaskAlerts } from '@/lib/device';
 import { deletePhoto, pickPhoto } from '@/lib/photos';
 import { promptOfDay } from '@/lib/prompts';
@@ -150,7 +153,12 @@ export default function Ritual() {
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {step === 0 ? (
             <Animated.View entering={FadeInRight.duration(250)} key="s0">
-              <T v="title">How was today?</T>
+              <View style={{ alignItems: 'center', marginBottom: 4 }}>
+                <Diya source={mood ? moodImg[mood] : img.unlit} lit={!!mood} size={mood ? 120 : 104} />
+              </View>
+              <T v="title" style={{ textAlign: 'center' }}>
+                How was today?
+              </T>
               <View style={{ marginTop: 16 }}>
                 <MoodPicker value={mood} onChange={setMood} />
               </View>
@@ -325,12 +333,11 @@ export default function Ritual() {
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-          <Button
-            title={step === 2 ? 'Light my diya' : 'Continue'}
-            disabled={!canNext}
-            onPress={next}
-            icon={step === 2 ? <Ionicons name="flame" size={19} color="#2A1606" /> : undefined}
-          />
+          {step === 2 ? (
+            <HoldToLight disabled={!canNext} onLit={next} />
+          ) : (
+            <Button title="Continue" disabled={!canNext} onPress={next} />
+          )}
           {step === 0 && !canNext ? (
             <T v="caption" style={{ textAlign: 'center', marginTop: 8 }}>
               Pick a mood and write one line

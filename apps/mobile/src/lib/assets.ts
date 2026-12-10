@@ -14,6 +14,8 @@ export const img = {
   onboard3: require('../../assets/images/onboard-3.jpg'),
   onboardNight: require('../../assets/images/onboard-night.jpg'),
   backdrop: require('../../assets/images/backdrop.jpg'),
+  dawn: require('../../assets/images/backdrop-dawn.jpg'),
+  thinking: require('../../assets/images/diya-thinking.webp'),
   glow: require('../../assets/images/glow.png'),
   skyGlow: require('../../assets/images/sky-glow.png'),
 };

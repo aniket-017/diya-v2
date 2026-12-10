@@ -1,6 +1,6 @@
 import { Image, type ImageSource } from 'expo-image';
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { img } from '@/lib/assets';
+import { haptic } from '@/lib/device';
 import { C, F } from '@/theme';
 
 /**
@@ -27,7 +28,10 @@ export function Diya({
   sub,
   delay = 0,
   pop = false,
+  onPress,
 }: {
+  /** tap the lamp: it wiggles happily (and the screen can respond) */
+  onPress?: () => void;
   source: ImageSource | number;
   size?: number;
   lit?: boolean;
@@ -40,6 +44,18 @@ export function Diya({
   const breathe = useSharedValue(0);
   const glow = useSharedValue(0);
   const enter = useSharedValue(pop ? 0 : 1);
+  const wiggle = useSharedValue(0);
+  const tap = () => {
+    haptic.tap();
+    wiggle.value = withSequence(
+      withTiming(-1, { duration: 90 }),
+      withTiming(1, { duration: 120 }),
+      withTiming(-0.6, { duration: 110 }),
+      withTiming(0.3, { duration: 100 }),
+      withSpring(0, { damping: 8 }),
+    );
+    onPress?.();
+  };
 
   useEffect(() => {
     breathe.value = withDelay(delay, withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true));
@@ -58,7 +74,11 @@ export function Diya({
   }, [breathe, glow, enter, delay, pop]);
 
   const bodyStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -breathe.value * 4 }, { scale: enter.value * (1 + breathe.value * 0.015) }],
+    transform: [
+      { translateY: -breathe.value * 4 - Math.abs(wiggle.value) * 6 },
+      { rotate: `${wiggle.value * 7}deg` },
+      { scale: enter.value * (1 + breathe.value * 0.015 + Math.abs(wiggle.value) * 0.04) },
+    ],
     opacity: Math.min(1, enter.value * 1.4),
   }));
   const glowStyle = useAnimatedStyle(() => ({
@@ -73,7 +93,13 @@ export function Diya({
           <Image source={img.glow} style={{ width: '100%', height: '100%' }} contentFit="fill" />
         </Animated.View>
         <Animated.View style={[{ width: size, height: size }, bodyStyle]}>
-          <Image source={source} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={250} />
+          {onPress ? (
+            <Pressable onPress={tap} accessibilityRole="button" accessibilityLabel="Your diya" style={{ width: '100%', height: '100%' }}>
+              <Image source={source} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={250} />
+            </Pressable>
+          ) : (
+            <Image source={source} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={250} />
+          )}
         </Animated.View>
       </View>
       {label ? <Text style={styles.label}>{label}</Text> : null}
