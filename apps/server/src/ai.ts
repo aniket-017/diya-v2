@@ -3,7 +3,7 @@
  * Request text is processed in memory and never written to the database or logs.
  */
 
-export type AiAction = 'plan' | 'tidy' | 'reply' | 'week';
+export type AiAction = 'plan' | 'tidy' | 'reply' | 'week' | 'suggest' | 'steps';
 export type AiGenerate = (action: AiAction, payload: Record<string, unknown>) => Promise<unknown>;
 
 const SYSTEM = `You are Lau, the warm little diya (clay lamp) inside the Diya app: a private nightly diary and next-day planner.
@@ -60,8 +60,49 @@ Write "question": ONE gentle question they'll answer tomorrow night, connected t
   week: {
     temperature: 0.7,
     prompt: (p) => `Weekly "CEO report" for a Diya user. Data: ${JSON.stringify(p).slice(0, 4000)}
-Write "insight": 3 short sentences, like a supportive coach: one honest observation from the numbers, one pattern (days, moods or slipping tasks), one concrete suggestion for next week.`,
+Write "insight": 3 short sentences, like a supportive coach: one honest observation from the numbers, one pattern (days, moods or slipping tasks), one concrete suggestion for next week.
+If goals are listed, connect the advice to them (name the goal that moved most, or the one that is slipping).`,
     schema: { type: 'object', properties: { insight: { type: 'string' } }, required: ['insight'] },
+  },
+  suggest: {
+    temperature: 0.5,
+    prompt: (p) => `The user is planning TOMORROW in the Diya app. Suggest up to 3 extra tasks they are likely to want.
+Their goals (id, title, how it's going): ${JSON.stringify(p.goals ?? []).slice(0, 1500)}
+Last 7 days of tasks (done or not; start/dur in minutes after midnight): ${JSON.stringify(p.recent ?? []).slice(0, 3500)}
+Already planned for tomorrow: ${JSON.stringify(p.planned ?? []).slice(0, 1200)}
+Tonight's diary line (mood ${p.mood ?? '?'}/5): """${String(p.entry ?? '').slice(0, 600)}"""
+Rules: prefer goals with nothing planned or that are slipping; reuse the user's own task names and usual times when possible;
+never duplicate or overlap already-planned tasks; small, doable tasks (15–90 min); if the mood is low, suggest lighter tasks.
+Each suggestion: title (max 6 words, in the user's language), startMinute, durationMin, goalId (one of the goal ids, or "" if none),
+reason (max 10 words, why; e.g. "10K goal hasn't moved in 4 days").`,
+    schema: {
+      type: 'object',
+      properties: {
+        suggestions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              startMinute: { type: 'integer', minimum: 300, maximum: 1380 },
+              durationMin: { type: 'integer', minimum: 15, maximum: 180 },
+              goalId: { type: 'string' },
+              reason: { type: 'string' },
+            },
+            required: ['title', 'startMinute', 'durationMin', 'goalId', 'reason'],
+          },
+        },
+      },
+      required: ['suggestions'],
+    },
+  },
+  steps: {
+    temperature: 0.6,
+    prompt: (p) => `Goal: """${String(p.goal ?? '').slice(0, 200)}""" (${p.horizon === 'short' ? 'short-term' : 'long-term'}${p.targetDay ? `, target date ${String(p.targetDay).slice(0, 10)}` : ''}).
+Already done towards it: ${JSON.stringify(p.done ?? []).slice(0, 800)}
+Give 3 to 5 concrete next actions, in order. Each must fit in one planned task of 15–90 minutes and be specific
+(not "work on it"). Max 7 words each, in the language the goal is written in. Don't repeat what's already done.`,
+    schema: { type: 'object', properties: { steps: { type: 'array', items: { type: 'string' } } }, required: ['steps'] },
   },
 };
 

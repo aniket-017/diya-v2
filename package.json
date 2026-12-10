@@ -15,6 +15,6 @@
     "build:apk": "npm run build:apk -w mobile",
     "build:aab": "npm run build:aab -w mobile",
     "build:production-apk": "npm run build:production-apk -w mobile",
-    "test": "node --experimental-strip-types packages/core/src/streak.test.ts && node --experimental-strip-types packages/core/src/lock.test.ts && node --experimental-strip-types packages/core/src/parse.test.ts && npm test -w server"
+    "test": "node --experimental-strip-types packages/core/src/streak.test.ts && node --experimental-strip-types packages/core/src/lock.test.ts && node --experimental-strip-types packages/core/src/parse.test.ts && node --experimental-strip-types packages/core/src/goals.test.ts && npm test -w server"
   }
 }

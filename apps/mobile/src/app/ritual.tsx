@@ -1,13 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInRight } from 'react-native-reanimated';
-import { addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
+import { activeGoals, addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
 
 import { MoodPicker } from '@/components/mood-picker';
 import { SpeakPlan } from '@/components/speak-plan';
+import { Suggestions } from '@/components/suggestions';
 import { VoiceButton } from '@/components/voice-button';
 import { aiOnline, tidyReflection } from '@/lib/ai';
 import { PlanRow } from '@/components/plan-row';
@@ -15,6 +17,7 @@ import { Backdrop, Button, T } from '@/components/ui';
 import { ActivityIndicator } from 'react-native';
 import { useToday } from '@/lib/derived';
 import { haptic, scheduleTaskAlerts } from '@/lib/device';
+import { deletePhoto, pickPhoto } from '@/lib/photos';
 import { promptOfDay } from '@/lib/prompts';
 import { useStore, type PlanInput } from '@/lib/store';
 import { C, F, MAX_W } from '@/theme';
@@ -35,6 +38,7 @@ export default function Ritual() {
   const toggleTask = useStore((s) => s.toggleTask);
   const completeRitual = useStore((s) => s.completeRitual);
   const taskAlerts = useStore((s) => s.taskAlerts);
+  const goals = activeGoals(useStore((s) => s.goals));
   // Lau's question from last night becomes tonight's prompt
   const lastQuestion = useStore((s) => s.replies[addDays(t.today, -1)]?.question);
 
@@ -45,12 +49,30 @@ export default function Ritual() {
   const [carry, setCarry] = useState<string[]>([]);
   const [plan, setPlan] = useState<PlanInput[]>(() =>
     t.tomorrowPlan.length
-      ? t.tomorrowPlan.map((x) => ({ title: x.title, startMinute: x.startMinute, durationMin: x.durationMin }))
+      ? t.tomorrowPlan.map((x) => ({ title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, goalId: x.goalId }))
       : [{ title: '', startMinute: DEFAULT_TIMES[0], durationMin: 60 }],
   );
   const [openRow, setOpenRow] = useState<number | null>(null);
   const [partial, setPartial] = useState('');
   const [tidying, setTidying] = useState(false);
+  const [photo, setPhoto] = useState<string | undefined>();
+
+  const addPhoto = () => {
+    const go = async (src: 'camera' | 'library') => {
+      const uri = await pickPhoto(src);
+      if (uri) {
+        haptic.success();
+        if (photo) deletePhoto(photo);
+        setPhoto(uri);
+      }
+    };
+    if (Platform.OS === 'web') return go('library');
+    Alert.alert('Photo of today', 'It stays on your phone, with tonight’s line.', [
+      { text: 'Take a photo', onPress: () => go('camera') },
+      { text: 'Choose from gallery', onPress: () => go('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
 
   const appendSpoken = (said: string) => setText((prev) => (prev ? `${prev.trimEnd()} ${said}` : said));
 
@@ -79,7 +101,7 @@ export default function Ritual() {
     // pre-fill carried tasks (keep their times)
     const carried = t.plan
       .filter((x) => carry.includes(x.id))
-      .map((x) => ({ title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, carriedFrom: t.today }));
+      .map((x) => ({ title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, carriedFrom: t.today, goalId: x.goalId }));
     if (carried.length) {
       const rest = plan.filter((p) => p.title.trim() && !carried.some((c) => c.title === p.title));
       setPlan([...carried, ...rest].slice(0, MAX_TASKS));
@@ -92,7 +114,7 @@ export default function Ritual() {
   const finish = async () => {
     haptic.success();
     const filled = plan.filter((p) => p.title.trim());
-    completeRitual({ text, mood: mood!, tags, plan: filled });
+    completeRitual({ text, mood: mood!, tags, plan: filled, photo });
     if (taskAlerts) scheduleTaskAlerts(filled.map((p) => ({ title: p.title, day: addDays(t.today, 1), startMinute: p.startMinute }))).catch(() => {});
     router.replace({ pathname: '/lit', params: params.app ? { app: params.app } : {} });
   };
@@ -170,6 +192,34 @@ export default function Ritual() {
                   );
                 })}
               </View>
+              {photo ? (
+                <View style={styles.photoWrap}>
+                  <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" />
+                  <View style={{ flex: 1, gap: 8 }}>
+                    <T v="caption">Today’s moment 📷{'\n'}Saved only on this phone.</T>
+                    <View style={{ flexDirection: 'row', gap: 14 }}>
+                      <Pressable onPress={addPhoto} hitSlop={8}>
+                        <T style={styles.photoAct}>Change</T>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          deletePhoto(photo);
+                          setPhoto(undefined);
+                        }}
+                        hitSlop={8}
+                      >
+                        <T style={[styles.photoAct, { color: C.muted }]}>Remove</T>
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
+              ) : (
+                <Pressable onPress={addPhoto} style={styles.addPhoto} accessibilityLabel="Add a photo of today">
+                  <Ionicons name="camera-outline" size={17} color={C.flame} />
+                  <T style={{ fontFamily: F.semibold, fontSize: 13.5, color: C.flame }}>Add a photo of today</T>
+                  <T v="caption" style={{ fontSize: 12 }}>optional</T>
+                </Pressable>
+              )}
             </Animated.View>
           ) : step === 1 ? (
             <Animated.View entering={FadeInRight.duration(250)} key="s1">
@@ -224,13 +274,26 @@ export default function Ritual() {
               <T v="caption" style={{ marginTop: 6 }}>
                 Start with your top {MAX_TOP}, each with a time. Add more if you need. CEOs decide the night before.
               </T>
-              <View style={{ marginTop: 18 }}>
+              <View style={{ marginTop: 18, gap: 12 }}>
+                <Suggestions
+                  today={t.today}
+                  planned={plan}
+                  goals={goals}
+                  entry={text}
+                  mood={mood}
+                  onAdd={(items) => {
+                    const keep = plan.filter((p) => p.title.trim());
+                    setPlan([...keep, ...items].slice(0, MAX_TASKS));
+                    setOpenRow(null);
+                  }}
+                />
                 <SpeakPlan onTasks={addParsed} />
               </View>
               <View style={{ gap: 10, marginTop: 14 }}>
                 {plan.map((p, i) => (
                   <PlanRow
                     key={i}
+                    goals={goals}
                     index={i}
                     value={p}
                     open={openRow === i}
@@ -308,5 +371,9 @@ const styles = StyleSheet.create({
   carryOn: { backgroundColor: C.flame, borderColor: C.flame },
   carryTxt: { fontFamily: F.semibold, fontSize: 12, color: C.muted },
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 14, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,178,44,0.4)' },
+  addPhoto: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,178,44,0.4)' },
+  photoWrap: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 14, padding: 10, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.05)' },
+  photo: { width: 72, height: 90, borderRadius: 12 },
+  photoAct: { fontFamily: F.semibold, fontSize: 13.5, color: C.flame },
   footer: { paddingHorizontal: 20, paddingTop: 10, width: '100%', maxWidth: MAX_W, alignSelf: 'center' },
 });

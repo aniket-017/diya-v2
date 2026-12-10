@@ -13,6 +13,8 @@ export interface Task {
   done: boolean;
   doneAt?: number;
   carriedFrom?: DayKey;
+  /** optional link to a Goal */
+  goalId?: string;
   createdAt: number;
 }
 

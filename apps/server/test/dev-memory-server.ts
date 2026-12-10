@@ -15,6 +15,18 @@ const app = await buildApp({
         ? { reply: `(dev AI) Thanks for showing up tonight, ${p.name}.`, question: 'What made today worth it?' }
         : action === 'tidy'
           ? { text: String(p.text).trim(), mood: 4 }
-          : { insight: '(dev AI) Solid week. Mornings are your strongest. Plan the hard task before 11.' },
+          : action === 'suggest'
+            ? {
+                suggestions: ((p.goals as { id: string; title: string }[]) ?? []).slice(0, 2).map((g, i) => ({
+                  title: `(dev AI) ${g.title}`.slice(0, 40),
+                  startMinute: 1080 + i * 60,
+                  durationMin: 30,
+                  goalId: g.id,
+                  reason: 'Keeps this goal moving',
+                })),
+              }
+            : action === 'steps'
+              ? { steps: ['(dev AI) Define the finish line', '(dev AI) 30 min first session', '(dev AI) Book a weekly check-in'] }
+              : { insight: '(dev AI) Solid week. Mornings are your strongest. Plan the hard task before 11.' },
 });
 await app.listen({ port: Number(process.env.PORT ?? 7412), host: '127.0.0.1' });

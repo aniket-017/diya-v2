@@ -1,4 +1,4 @@
-/** Shared domain types: used by the mobile app, the web app and Supabase edge functions. */
+/** Shared domain types: used by the mobile app and the server. */
 
 /** 1 = awful … 5 = amazing */
 export type Mood = 1 | 2 | 3 | 4 | 5;
@@ -13,6 +13,8 @@ export interface Entry {
   text: string;
   mood: Mood;
   tags: EntryTag[];
+  /** photo of the day: a file on this device only (never uploaded) */
+  photo?: string;
   createdAt: number;
   updatedAt: number;
 }

@@ -71,6 +71,8 @@ export default function RootLayout() {
             <Stack.Screen name="lock-setup" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="buddy" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="invite" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="goals" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="voice-language" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />

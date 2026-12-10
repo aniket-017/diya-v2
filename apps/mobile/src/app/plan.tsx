@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, MAX_TASKS, MAX_TOP, parseDay, type ParsedTask } from '@diya/core';
+import { activeGoals, addDays, MAX_TASKS, MAX_TOP, parseDay, type ParsedTask } from '@diya/core';
 
 import { PlanRow } from '@/components/plan-row';
 import { SpeakPlan } from '@/components/speak-plan';
@@ -18,12 +18,13 @@ export default function PlanEditor() {
   const { which } = useLocalSearchParams<{ which?: 'today' | 'tomorrow' }>();
   const t = useToday();
   const savePlan = useStore((s) => s.savePlan);
+  const goals = activeGoals(useStore((s) => s.goals));
   const day = which === 'today' ? t.today : addDays(t.today, 1);
   const existing = which === 'today' ? t.plan : t.tomorrowPlan;
   const startDefault = which === 'today' ? Math.min(22 * 60, Math.ceil((t.minute + 30) / 30) * 30) : 9 * 60;
   const [plan, setPlan] = useState<PlanInput[]>(
     existing.length
-      ? existing.map((x) => ({ id: x.id, title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, carriedFrom: x.carriedFrom }))
+      ? existing.map((x) => ({ id: x.id, title: x.title, startMinute: x.startMinute, durationMin: x.durationMin, carriedFrom: x.carriedFrom, goalId: x.goalId }))
       : [{ title: '', startMinute: startDefault, durationMin: 60 }],
   );
   const [open, setOpen] = useState<number | null>(null);
@@ -54,6 +55,7 @@ export default function PlanEditor() {
           <View style={{ gap: 10, marginTop: 14 }}>
             {plan.map((p, i) => (
               <PlanRow
+                goals={goals}
                 key={i}
                 index={i}
                 value={p}

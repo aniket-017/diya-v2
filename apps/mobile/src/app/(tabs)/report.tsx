@@ -6,6 +6,7 @@ import { ActivityIndicator } from 'react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { addDays, parseDay, weekReport, type Mood } from '@diya/core';
 
+import { GoalStrip } from '@/components/goal-strip';
 import { Card, Screen, T } from '@/components/ui';
 import { aiOnline, weekInsight } from '@/lib/ai';
 import { img, moodImg } from '@/lib/assets';
@@ -102,6 +103,13 @@ export default function Report() {
             <Ionicons name="chevron-forward" size={18} color={C.dim} />
           </View>
         </Pressable>
+      ) : null}
+
+      {/* Goals */}
+      {offset === 0 ? (
+        <View style={{ marginBottom: 16 }}>
+          <GoalStrip today={t.today} title="Goals" />
+        </View>
       ) : null}
 
       {/* Bars */}

@@ -1,6 +1,9 @@
 import { requireOptionalNativeModule } from 'expo';
 import { useCallback, useRef, useState } from 'react';
 
+import { deviceVoiceLang } from './languages';
+import { useStore } from './store';
+
 type SpeechMod = typeof import('expo-speech-recognition');
 
 /** null in Expo Go / builds without the native module linked. */
@@ -20,9 +23,12 @@ if (requireOptionalNativeModule('ExpoSpeechRecognition')) {
  * Voice typing. On-device speech recognition where available (Android / iOS),
  * the browser's Web Speech API on the web. Live words come in as you speak.
  *
- * `lang`: 'en-IN' understands Indian English and Hinglish well; 'hi-IN' for Hindi.
+ * Language: the one picked in Me → Voice language, else the phone's language.
+ * ('en-IN' understands Indian English and Hinglish well.)
  */
-export function useVoice(onFinal: (text: string) => void, lang = 'en-IN') {
+export function useVoice(onFinal: (text: string) => void, langOverride?: string) {
+  const chosen = useStore((s) => s.voiceLang);
+  const lang = langOverride ?? chosen ?? deviceVoiceLang();
   const [listening, setListening] = useState(false);
   const [partial, setPartial] = useState('');
   const [error, setError] = useState<string | null>(null);

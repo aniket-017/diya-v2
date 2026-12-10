@@ -10,6 +10,8 @@ import {
   type DayKey,
   type Entry,
   type EntryTag,
+  type Goal,
+  type GoalHorizon,
   type Mood,
   type Pair,
   type Task,
@@ -48,6 +50,7 @@ export interface PlanInput {
   startMinute: number;
   durationMin: number;
   carriedFrom?: DayKey;
+  goalId?: string;
 }
 
 interface State {
@@ -75,7 +78,17 @@ interface State {
   pair: Pair | null;
   inviteCode: string | null;
   demo: boolean;
+  goals: Goal[];
+  /** speech recognition language (BCP-47); null = follow the phone's language */
+  voiceLang: string | null;
 
+  addGoal: (g: { title: string; horizon: GoalHorizon; emoji: string; targetDay: DayKey | null }) => Goal;
+  updateGoal: (id: string, patch: Partial<Omit<Goal, 'id' | 'createdAt'>>) => void;
+  deleteGoal: (id: string) => void;
+  /** add tasks to an existing day plan (e.g. AI next steps → tomorrow) */
+  addTasks: (day: DayKey, items: PlanInput[]) => void;
+  setEntryPhoto: (id: string, photo: string | undefined) => void;
+  setVoiceLang: (lang: string | null) => void;
   finishOnboarding: (name: string) => void;
   setName: (name: string) => void;
   setAppLock: (on: boolean) => void;
@@ -87,7 +100,7 @@ interface State {
   deleteEntry: (id: string) => void;
   toggleTask: (id: string) => void;
   /** Finish tonight's ritual: reflection + today's review + tomorrow's plan. */
-  completeRitual: (p: { text: string; mood: Mood; tags: EntryTag[]; plan: PlanInput[] }) => void;
+  completeRitual: (p: { text: string; mood: Mood; tags: EntryTag[]; plan: PlanInput[]; photo?: string }) => void;
   ackMorning: () => void;
   savePlan: (day: DayKey, plan: PlanInput[]) => void;
   setLock: (patch: Partial<LockSettings>) => void;
@@ -123,6 +136,8 @@ const initial = {
   pair: null as Pair | null,
   inviteCode: null as string | null,
   demo: false,
+  goals: [] as Goal[],
+  voiceLang: null as string | null,
 };
 
 export const useStore = create<State>()(
@@ -151,12 +166,12 @@ export const useStore = create<State>()(
           tasks: get().tasks.map((t) => (t.id === id ? { ...t, done: !t.done, doneAt: !t.done ? Date.now() : undefined } : t)),
         }),
 
-      completeRitual: ({ text, mood, tags, plan }) => {
+      completeRitual: ({ text, mood, tags, plan, photo }) => {
         const s = get();
         const rd = ritualDay(new Date(), s.lock.dayStartMinute);
         const tomorrow = addDays(rd, 1);
         const now = Date.now();
-        const entry: Entry = { id: uid(), day: rd, text: text.trim(), mood, tags, createdAt: now, updatedAt: now };
+        const entry: Entry = { id: uid(), day: rd, text: text.trim(), mood, tags, ...(photo ? { photo } : {}), createdAt: now, updatedAt: now };
         const newTasks: Task[] = plan
           .filter((p) => p.title.trim())
           .map((p) => ({
@@ -167,6 +182,7 @@ export const useStore = create<State>()(
             durationMin: p.durationMin,
             done: false,
             carriedFrom: p.carriedFrom,
+            ...(p.goalId ? { goalId: p.goalId } : {}),
             createdAt: now,
           }));
         set({
@@ -193,11 +209,43 @@ export const useStore = create<State>()(
               done: prev?.done ?? false,
               doneAt: prev?.doneAt,
               carriedFrom: p.carriedFrom ?? prev?.carriedFrom,
+              ...(p.goalId ? { goalId: p.goalId } : {}),
               createdAt: prev?.createdAt ?? now,
             };
           });
         set({ tasks: [...get().tasks.filter((t) => t.day !== day), ...next] });
       },
+
+      addGoal: ({ title, horizon, emoji, targetDay }) => {
+        const g: Goal = { id: uid(), title: title.trim().slice(0, 60), horizon, emoji, targetDay, createdAt: Date.now(), doneAt: null };
+        set({ goals: [...get().goals, g] });
+        return g;
+      },
+      updateGoal: (id, patch) => set({ goals: get().goals.map((g) => (g.id === id ? { ...g, ...patch } : g)) }),
+      deleteGoal: (id) =>
+        set({
+          goals: get().goals.filter((g) => g.id !== id),
+          tasks: get().tasks.map((t) => (t.goalId === id ? { ...t, goalId: undefined } : t)),
+        }),
+      addTasks: (day, items) => {
+        const now = Date.now();
+        const existing = get().tasks.filter((t) => t.day === day);
+        const fresh: Task[] = items
+          .filter((p) => p.title.trim() && !existing.some((e) => e.title.toLowerCase() === p.title.trim().toLowerCase()))
+          .map((p) => ({
+            id: uid(),
+            day,
+            title: p.title.trim().slice(0, 60),
+            startMinute: p.startMinute,
+            durationMin: p.durationMin,
+            done: false,
+            ...(p.goalId ? { goalId: p.goalId } : {}),
+            createdAt: now,
+          }));
+        set({ tasks: [...get().tasks, ...fresh] });
+      },
+      setEntryPhoto: (id, photo) => set({ entries: get().entries.map((e) => (e.id === id ? { ...e, photo, updatedAt: Date.now() } : e)) }),
+      setVoiceLang: (voiceLang) => set({ voiceLang }),
 
       startLockTest: (minutes = 2) => set({ lockTestUntil: Date.now() + minutes * 60000 }),
       endLockTest: () => set({ lockTestUntil: 0 }),
@@ -249,6 +297,14 @@ export const useStore = create<State>()(
         const entries: Entry[] = [];
         const tasks: Task[] = [];
         const ritualDays: DayKey[] = [];
+        const s0 = get();
+        const sampleGoals: Goal[] = s0.goals.length
+          ? s0.goals
+          : [
+              { id: uid(), title: 'Get fit: walk every morning', horizon: 'long', emoji: '🏃', targetDay: addDays(t, 90), createdAt: Date.now() - 10 * 86400000, doneAt: null },
+              { id: uid(), title: 'Win the new client', horizon: 'short', emoji: '💼', targetDay: addDays(t, 14), createdAt: Date.now() - 8 * 86400000, doneAt: null },
+            ];
+        const goalFor = (title: string) => (s0.goals.length ? undefined : title.startsWith('Morning walk') ? sampleGoals[0].id : title.startsWith('Proposal') || title.startsWith('Send the proposal') ? sampleGoals[1].id : undefined);
         for (let i = 1; i <= 6; i++) {
           const day = addDays(t, -i);
           const ts = Date.now() - i * 86400000;
@@ -258,14 +314,14 @@ export const useStore = create<State>()(
             const done = (i + k) % 3 !== 0;
             const d = new Date(ts);
             d.setHours(Math.floor(start / 60), (start % 60) + dur - (k === 1 && i % 2 ? -40 : 10), 0, 0);
-            tasks.push({ id: uid(), day, title, startMinute: start, durationMin: dur, done, doneAt: done ? d.getTime() : undefined, createdAt: ts });
+            tasks.push({ id: uid(), day, title, startMinute: start, durationMin: dur, done, doneAt: done ? d.getTime() : undefined, goalId: goalFor(title), createdAt: ts });
           });
         }
         // today's plan (made "last night")
         ritualDays.push(addDays(t, -1));
         tasks.push(
-          { id: uid(), day: t, title: 'Morning walk', startMinute: 420, durationMin: 30, done: true, doneAt: Date.now(), createdAt: Date.now() },
-          { id: uid(), day: t, title: 'Send the proposal to client', startMinute: 600, durationMin: 90, done: false, createdAt: Date.now() },
+          { id: uid(), day: t, title: 'Morning walk', startMinute: 420, durationMin: 30, done: true, doneAt: Date.now(), goalId: goalFor('Morning walk'), createdAt: Date.now() },
+          { id: uid(), day: t, title: 'Send the proposal to client', startMinute: 600, durationMin: 90, done: false, goalId: goalFor('Send the proposal'), createdAt: Date.now() },
           { id: uid(), day: t, title: 'Call Mom', startMinute: 1200, durationMin: 30, done: false, createdAt: Date.now() },
         );
         const s = get();
@@ -273,6 +329,7 @@ export const useStore = create<State>()(
           entries: [...s.entries, ...entries],
           tasks: [...s.tasks.filter((x) => x.day !== t), ...tasks],
           ritualDays: [...new Set([...s.ritualDays, ...ritualDays])],
+          goals: sampleGoals,
           demo: true,
         });
       },
@@ -281,7 +338,7 @@ export const useStore = create<State>()(
     {
       name: 'diya-store-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo }) => ({
+      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang }) => ({
         name,
         onboarded,
         appLock,
@@ -299,6 +356,8 @@ export const useStore = create<State>()(
         pair,
         inviteCode,
         demo,
+        goals,
+        voiceLang,
       }),
     },
   ),

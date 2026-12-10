@@ -1,4 +1,17 @@
-import { parsePlanText, type Mood, type ParsedTask, type WeekReport } from '@diya/core';
+import {
+  activeGoals,
+  addDays,
+  defaultGoalSteps,
+  goalProgress,
+  parsePlanText,
+  suggestPlan,
+  type DayKey,
+  type Goal,
+  type Mood,
+  type ParsedTask,
+  type PlanSuggestion,
+  type WeekReport,
+} from '@diya/core';
 
 import { api } from './api';
 import { useStore } from './store';
@@ -65,9 +78,77 @@ export async function lauReply(input: ReplyInput): Promise<{ reply: string; ques
   return { ...localReply(input), ai: false };
 }
 
+const clampTask = (t: { title: string; startMinute: number; durationMin: number }) => ({
+  title: String(t.title ?? '').trim().slice(0, 60),
+  startMinute: Math.max(5 * 60, Math.min(23 * 60, Math.round(Number(t.startMinute) / 15) * 15 || 9 * 60)),
+  durationMin: Math.max(15, Math.min(240, Math.round(Number(t.durationMin)) || 30)),
+});
+
+/** Numbers only (no diary text) about each active goal, for the AI. */
+function goalSummary(goals: Goal[], today: DayKey) {
+  const tasks = useStore.getState().tasks;
+  return activeGoals(goals).map((g) => {
+    const p = goalProgress(g, tasks, today);
+    return { id: g.id, title: g.title, horizon: g.horizon, daysLeft: p.daysLeft, doneThisWeek: p.done7, daysSinceDone: p.daysSinceDone, status: p.status };
+  });
+}
+
+/**
+ * "Plan my tomorrow": up to 3 suggestions from goals, habits and recent days.
+ * AI when it's on, otherwise Diya's on-phone rules. Nothing is added until the user taps.
+ */
+export async function suggestTomorrow(input: {
+  today: DayKey;
+  planned: { title: string; startMinute: number; durationMin: number; goalId?: string }[];
+  entry?: string;
+  mood?: Mood | null;
+}): Promise<{ items: PlanSuggestion[]; ai: boolean }> {
+  const s = useStore.getState();
+  const goals = activeGoals(s.goals);
+  const offline = () => suggestPlan({ goals, tasks: s.tasks, today: input.today, planned: input.planned });
+  if (!aiOnline()) return { items: offline(), ai: false };
+  const recent = s.tasks
+    .filter((t) => t.day > addDays(input.today, -7) && t.day <= input.today)
+    .map((t) => ({ day: t.day, title: t.title, done: t.done, start: t.startMinute, dur: t.durationMin, goalId: t.goalId ?? null }))
+    .slice(-40);
+  const r = await call<{ suggestions: (PlanSuggestion & { goalId?: string | null })[] }>('suggest', {
+    goals: goalSummary(goals, input.today),
+    recent,
+    planned: input.planned.map((p) => ({ title: p.title, start: p.startMinute, dur: p.durationMin })),
+    entry: input.entry?.slice(0, 600),
+    mood: input.mood ?? null,
+  });
+  if (r?.suggestions?.length) {
+    const known = new Set(goals.map((g) => g.id));
+    const taken = new Set(input.planned.map((p) => p.title.trim().toLowerCase()));
+    const items = r.suggestions
+      .map((x) => ({ ...clampTask(x), goalId: x.goalId && known.has(x.goalId) ? x.goalId : undefined, reason: String(x.reason ?? '').slice(0, 90) }))
+      .filter((x) => x.title && !taken.has(x.title.toLowerCase()))
+      .slice(0, 3);
+    if (items.length) return { items, ai: true };
+  }
+  return { items: offline(), ai: false };
+}
+
+/** Break a goal into 3–5 small, concrete next actions (each fits in one planned task). */
+export async function goalSteps(goal: Goal): Promise<{ steps: string[]; ai: boolean }> {
+  const s = useStore.getState();
+  const done = s.tasks
+    .filter((t) => t.goalId === goal.id && t.done)
+    .slice(-10)
+    .map((t) => t.title);
+  const r = await call<{ steps: string[] }>('steps', { goal: goal.title, horizon: goal.horizon, targetDay: goal.targetDay, done });
+  const steps = (r?.steps ?? [])
+    .map((x) => String(x).trim().slice(0, 60))
+    .filter(Boolean)
+    .slice(0, 5);
+  return steps.length ? { steps, ai: true } : { steps: defaultGoalSteps(goal), ai: false };
+}
+
 /** A short coach-style read of the week. */
 export async function weekInsight(report: WeekReport, lines: string[]): Promise<string | null> {
   const r = await call<{ insight: string }>('week', {
+    goals: goalSummary(useStore.getState().goals, report.end),
     rate: Math.round(report.rate * 100),
     planned: report.planned,
     done: report.done,

@@ -195,7 +195,7 @@ export async function buildApp({ repo, config, ai, push }: Deps) {
   app.post('/v1/ai', { ...authed, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     if (!ai) return reply.code(503).send({ error: 'AI is not configured' });
     const { action, payload } = z
-      .object({ action: z.enum(['plan', 'tidy', 'reply', 'week']), payload: z.record(z.string(), z.unknown()).default({}) })
+      .object({ action: z.enum(['plan', 'tidy', 'reply', 'week', 'suggest', 'steps']), payload: z.record(z.string(), z.unknown()).default({}) })
       .parse(req.body);
     const count = await repo.incAiUsage(req.userId, new Date().toISOString().slice(0, 10));
     if (count > config.AI_DAILY_LIMIT) return reply.code(429).send({ error: 'daily AI limit reached' });

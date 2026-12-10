@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { greeting, minuteLabel, parseDay } from '@diya/core';
 
 import { Diya } from '@/components/diya';
+import { GoalStrip } from '@/components/goal-strip';
 import { DayTimeline } from '@/components/timeline';
 import { Button, Card, Screen, T } from '@/components/ui';
 import { img } from '@/lib/assets';
@@ -136,6 +137,10 @@ export default function Today() {
           />
         </Card>
       )}
+
+      <View style={{ marginTop: 28 }}>
+        <GoalStrip today={t.today} />
+      </View>
 
       {!lockOn ? (
         <Pressable onPress={() => router.push('/lock-setup')}>

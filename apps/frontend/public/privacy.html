@@ -38,7 +38,7 @@
 <article class="doc">
   <p class="eyebrow">Legal</p>
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated: 8 December 2026</p>
+  <p class="updated">Last updated: 10 December 2026</p>
 
   <div class="summary">
     <p><b>The short version:</b> your diary lines, moods and plans stay on your phone. Our server only stores a random account ID, the name you give us, which days you lit your diya (and the mood, if you chose one), and buddy pairing if you use it. We don’t show ads, we don’t sell data, and we don’t use tracking SDKs. AI features are off until you turn them on.</p>
@@ -52,6 +52,9 @@
   <ul>
     <li>Your diary entries, moods and tags</li>
     <li>Your plans and tasks (titles, times, what you completed)</li>
+    <li>Your goals and their progress</li>
+    <li>Photos you add to your diary (copied into Diya’s private folder on your phone; never uploaded)</li>
+    <li>Your voice-typing language setting</li>
     <li>Lau’s replies, your weekly reports and streaks</li>
     <li>Your Diya Lock settings, including the list of apps you chose to lock</li>
   </ul>
@@ -72,7 +75,7 @@
   <p>We never receive the text of your diary or your plans.</p>
 
   <h2>4. AI features (optional)</h2>
-  <p>AI assist is <b>off by default</b>. If you turn it on, then each time you use an AI feature (speak-your-plan, tidy a voice note, Lau’s reply, weekly insight) the text needed for that feature is sent over an encrypted connection to our server and to Google’s Gemini API to generate a response. We do not store that text, and we don’t log it. We use Google’s paid Gemini API service, under whose terms prompts and responses are not used to improve Google’s products. You can turn AI assist off at any time in <b>Me → AI assist</b>.</p>
+  <p>AI assist is <b>off by default</b>. If you turn it on, then each time you use an AI feature (speak-your-plan, tidy a voice note, Lau’s reply, suggestions for tomorrow, next steps for a goal, weekly insight), only the text that feature needs is used. For suggestions and next steps this means your goal titles, recent task titles and times, and, for suggestions, tonight’s diary line. It is sent over an encrypted connection to our server and to Google’s Gemini API to generate a response. We do not store that text, and we don’t log it. We use Google’s paid Gemini API service, under whose terms prompts and responses are not used to improve Google’s products. You can turn AI assist off at any time in <b>Me → AI assist</b>.</p>
 
   <h2>5. Device permissions</h2>
   <h3>Accessibility service (Android, Diya Lock)</h3>
@@ -81,6 +84,8 @@
   <p>Used only when you tap the microphone, to turn your voice into text. Speech recognition is performed by your phone’s speech service (Google on Android, Apple on iPhone), which may process the audio according to their own privacy terms. Diya does not record or keep audio.</p>
   <h3>Notifications</h3>
   <p>Used for your nightly reminder, task start-time nudges and buddy nudges. Reminders are scheduled on your phone; buddy nudges are delivered through Expo’s push service via Google Firebase Cloud Messaging or Apple Push Notification service.</p>
+  <h3>Camera and photos</h3>
+  <p>Used only when you choose to add a photo of your day. You pick the photo (or take one); Diya copies it into its private folder on your phone. Photos are never uploaded to our server or sent to AI, and they are deleted when you remove them, use <b>Erase all data</b> or uninstall the app.</p>
   <h3>Face ID / fingerprint</h3>
   <p>If you lock Diya itself, your phone checks your biometrics. Diya never sees or stores biometric data.</p>
 

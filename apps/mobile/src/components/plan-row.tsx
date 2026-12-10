@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
-import { DURATIONS, durationLabel, minuteLabel } from '@diya/core';
+import { DURATIONS, durationLabel, minuteLabel, type Goal } from '@diya/core';
 
 import { haptic } from '@/lib/device';
 import type { PlanInput } from '@/lib/store';
@@ -17,7 +17,9 @@ export function PlanRow({
   onRemove,
   open,
   onOpen,
+  goals = [],
 }: {
+  goals?: Goal[];
   index: number;
   value: PlanInput;
   onChange: (v: PlanInput) => void;
@@ -32,6 +34,8 @@ export function PlanRow({
       setTimeout(() => scroller.current?.scrollTo({ x: Math.max(0, i * 86 - 100), animated: false }), 30);
     }
   }, [open, value.startMinute]);
+
+  const goal = goals.find((g) => g.id === value.goalId);
 
   return (
     <View style={[styles.card, open && styles.cardOpen]}>
@@ -54,6 +58,13 @@ export function PlanRow({
         ) : null}
       </View>
       {value.carriedFrom ? <Text style={styles.carried}>↪ carried from today</Text> : null}
+      {goal && !open ? (
+        <Pressable onPress={onOpen} style={styles.goalTag}>
+          <Text style={styles.goalTagTxt} numberOfLines={1}>
+            {goal.emoji} {goal.title}
+          </Text>
+        </Pressable>
+      ) : null}
 
       <Pressable onPress={onOpen} style={styles.when}>
         <Ionicons name="time-outline" size={15} color={C.flame} />
@@ -100,6 +111,30 @@ export function PlanRow({
               );
             })}
           </View>
+          {goals.length ? (
+            <View>
+              <Text style={styles.goalLbl}>For which goal?</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {[null, ...goals].map((g) => {
+                  const on = (g?.id ?? undefined) === value.goalId;
+                  return (
+                    <Pressable
+                      key={g?.id ?? 'none'}
+                      onPress={() => {
+                        haptic.tap();
+                        onChange({ ...value, goalId: g?.id });
+                      }}
+                      style={[styles.chip, { minWidth: 0, maxWidth: 200 }, on && styles.chipOn]}
+                    >
+                      <Text style={[styles.chipTxt, on && styles.chipTxtOn]} numberOfLines={1}>
+                        {g ? `${g.emoji} ${g.title}` : 'No goal'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -122,4 +157,7 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: C.flame },
   chipTxt: { fontFamily: F.medium, fontSize: 12.5, color: C.muted },
   chipTxtOn: { color: '#2A1606', fontFamily: F.bold },
+  goalTag: { alignSelf: 'flex-start', marginLeft: 36, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(155,140,255,0.14)', maxWidth: '85%' },
+  goalTagTxt: { fontFamily: F.medium, fontSize: 12, color: '#C9C0FF' },
+  goalLbl: { fontFamily: F.medium, fontSize: 12, color: C.muted, marginBottom: 6 },
 });

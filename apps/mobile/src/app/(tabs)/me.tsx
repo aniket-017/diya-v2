@@ -4,13 +4,15 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Platform, Pressable, Share, StyleSheet, Switch, View } from 'react-native';
-import { minuteLabel } from '@diya/core';
+import { activeGoals, minuteLabel } from '@diya/core';
 
 import { Card, Screen, T } from '@/components/ui';
 import { img } from '@/lib/assets';
 import { api, SITE_URL } from '@/lib/api';
 import { cancelReminder, scheduleReminder } from '@/lib/device';
 import { useToday } from '@/lib/derived';
+import { deviceVoiceLang, voiceLangLabel } from '@/lib/languages';
+import { deleteAllPhotos } from '@/lib/photos';
 import { useStore } from '@/lib/store';
 import { C, F } from '@/theme';
 
@@ -28,11 +30,12 @@ export default function Me() {
   const confirmReset = () => {
     const go = () => {
       api.deleteAccount().catch(() => {});
+      deleteAllPhotos();
       s.reset();
     };
     if (Platform.OS === 'web') go();
     else
-      Alert.alert('Erase everything?', 'This deletes all your diary lines and plans on this phone, and your account on the Diya server. It can’t be undone.', [
+      Alert.alert('Erase everything?', 'This deletes all your diary lines, photos, goals and plans on this phone, and your account on the Diya server. It can’t be undone.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Erase', style: 'destructive', onPress: go },
       ]);
@@ -49,6 +52,19 @@ export default function Me() {
           </T>
         </View>
       </View>
+
+      <T v="label" style={styles.section}>
+        Goals
+      </T>
+      <Card style={styles.group}>
+        <Row
+          icon="flag-outline"
+          title={activeGoals(s.goals).length ? activeGoals(s.goals).map((g) => `${g.emoji} ${g.title}`).join('  ·  ') : 'Set your goals'}
+          sub="Short-term and long-term · link tasks, get next steps"
+          onPress={() => router.push('/goals')}
+          chevron
+        />
+      </Card>
 
       <T v="label" style={styles.section}>
         Diya Lock
@@ -120,6 +136,19 @@ export default function Me() {
             thumbColor="#fff"
           />
         </Row>
+      </Card>
+
+      <T v="label" style={styles.section}>
+        Voice
+      </T>
+      <Card style={styles.group}>
+        <Row
+          icon="mic-outline"
+          title="Voice language"
+          sub={s.voiceLang ? voiceLangLabel(s.voiceLang) : `Automatic · ${voiceLangLabel(deviceVoiceLang())}`}
+          onPress={() => router.push('/voice-language')}
+          chevron
+        />
       </Card>
 
       <T v="label" style={styles.section}>

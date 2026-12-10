@@ -166,6 +166,15 @@ describe(`Diya API (${MONGO ? 'MongoDB' : 'in-memory repo'})`, () => {
     assert.equal((await call('POST', '/v1/ai', riya, { action: 'hack', payload: {} })).status, 400);
   });
 
+  it('AI accepts the goal actions (suggest, steps) and builds their prompts', async () => {
+    assert.equal((await call('POST', '/v1/ai', neha, { action: 'suggest', payload: { goals: [{ id: 'g1', title: 'Run a 10K' }], recent: [], planned: [] } })).status, 200);
+    assert.equal((await call('POST', '/v1/ai', neha, { action: 'steps', payload: { goal: 'Run a 10K', horizon: 'long' } })).status, 200);
+    const { SPECS } = await import('../src/ai.js');
+    assert.match(SPECS.suggest.prompt({ goals: [{ id: 'g1', title: 'Run a 10K' }], entry: 'tired', mood: 2 }), /Run a 10K[\s\S]*tired/);
+    assert.match(SPECS.steps.prompt({ goal: 'Learn Spanish', horizon: 'short', targetDay: '2027-01-31' }), /short-term, target date 2027-01-31/);
+    assert.match(SPECS.week.prompt({ goals: [] }), /goals/);
+  });
+
   it('deleting the account removes the pair and data', async () => {
     assert.equal((await call('DELETE', '/v1/me', neha)).status, 200);
     assert.equal((await call('GET', '/v1/pair', riya)).body.pair, null);
