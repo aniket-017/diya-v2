@@ -17,6 +17,8 @@ const Env = z.object({
   AI_DAILY_LIMIT: z.coerce.number().default(80),
   /** folder with the website's static files (apps/frontend/public). Empty string disables the site. */
   FRONTEND_DIR: z.string().optional(),
+  /** path to app-version.json (default: apps/server/app-version.json) */
+  APP_VERSION_FILE: z.string().optional(),
 });
 
 export type Config = z.infer<typeof Env>;

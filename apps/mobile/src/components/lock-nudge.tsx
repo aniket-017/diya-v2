@@ -12,6 +12,7 @@ import { img } from '@/lib/assets';
 import { haptic } from '@/lib/device';
 import { useStore } from '@/lib/store';
 import { previewLock, useLockHealth } from '@/lib/use-lock-health';
+import { useUpdateUi } from '@/lib/updates';
 import { C, F } from '@/theme';
 
 /** Show again this long after "Later". */
@@ -30,6 +31,7 @@ export function LockNudge() {
   const snooze = useStore((s) => s.snoozeLockNudge);
   const name = useStore((s) => s.name);
   const [hidden, setHidden] = useState(false);
+  const updateOpen = useUpdateUi((s) => !!s.offer); // the update popup goes first
   const [armed, setArmed] = useState(false);
 
   // wait a moment after the app opens so it doesn't fight the home screen's entrance
@@ -39,7 +41,7 @@ export function LockNudge() {
   }, []);
 
   const due = Date.now() - nudgeAt > SNOOZE_MS;
-  const show = armed && focused && !hidden && !health.ready && health.supported && (due || previewLock);
+  const show = armed && focused && !hidden && !updateOpen && !health.ready && health.supported && (due || previewLock);
 
   const later = () => {
     haptic.tap();

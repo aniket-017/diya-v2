@@ -13,7 +13,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://diya.jasdigitaltechnologies.com",
         "EXPO_PUBLIC_SITE_URL": "https://diya.jasdigitaltechnologies.com"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -23,7 +24,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://diya.jasdigitaltechnologies.com",
         "EXPO_PUBLIC_SITE_URL": "https://diya.jasdigitaltechnologies.com"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
@@ -33,7 +35,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://diya.jasdigitaltechnologies.com",
         "EXPO_PUBLIC_SITE_URL": "https://diya.jasdigitaltechnologies.com"
-      }
+      },
+      "channel": "production"
     },
     "production-apk": {
       "extends": "production",

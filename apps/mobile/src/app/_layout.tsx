@@ -16,6 +16,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { LockScreen } from '@/components/lock-screen';
 import { startNotificationRouting, startNotificationSync } from '@/lib/device';
 import { startLockSync } from '@/lib/lock';
+import { UpdateSheet } from '@/components/update-sheet';
 import { useHydrated, useStore } from '@/lib/store';
 import { C } from '@/theme';
 
@@ -96,6 +97,7 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" />
           </Stack.Protected>
         </Stack>
+        {onboarded && (!lockEnabled || unlocked) ? <UpdateSheet /> : null}
         {onboarded && lockEnabled && !unlocked ? <LockScreen onUnlock={() => setUnlocked(true)} /> : null}
       </ThemeProvider>
       </KeyboardProvider>

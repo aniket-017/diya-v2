@@ -241,4 +241,11 @@ describe('Website (apps/frontend served by the API)', () => {
     assert.equal((await call('POST', '/v1/hear', r.body.token, { audio, mime: 'text/html' })).status, 400);
     assert.equal((await call('POST', '/v1/hear', undefined, { audio, mime: 'audio/aac' })).status, 401);
   });
+
+  it('tells the app the latest version (from app-version.json)', async () => {
+    const r = await call('GET', '/v1/app/version');
+    assert.equal(r.status, 200);
+    assert.equal(typeof r.body.android.latestBuild, 'number');
+    assert.ok(Array.isArray(r.body.android.notes));
+  });
 });

@@ -1,0 +1,15 @@
+{
+  "_help": "Edit when you publish a new Play Store build. latestBuild = the versionCode of that build (Play Console → App bundle explorer). Users below latestBuild see a friendly 'Update' popup; below minBuild they must update. No restart needed (re-read every minute).",
+  "android": {
+    "latestVersion": "0.1.0",
+    "latestBuild": 1,
+    "minBuild": 1,
+    "storeUrl": "https://play.google.com/store/apps/details?id=app.diya.diary",
+    "notes": [
+      "Easier Diya Lock setup in 3 taps",
+      "Voice typing that understands you better",
+      "Add several photos to a day",
+      "Smarter goals with next steps"
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -22,7 +23,7 @@ const INVITE_TTL_DAYS = 14;
 
 export interface Deps {
   repo: Repo;
-  config: Pick<Config, 'JWT_SECRET' | 'CORS_ORIGINS' | 'PUBLIC_URL' | 'AI_DAILY_LIMIT' | 'NODE_ENV' | 'FRONTEND_DIR'>;
+  config: Pick<Config, 'JWT_SECRET' | 'CORS_ORIGINS' | 'PUBLIC_URL' | 'AI_DAILY_LIMIT' | 'NODE_ENV' | 'FRONTEND_DIR'> & Partial<Pick<Config, 'APP_VERSION_FILE'>>;
   ai?: AiGenerate; // undefined → AI disabled
   push: SendPush;
 }
@@ -231,6 +232,36 @@ export async function buildApp({ repo, config, ai, push }: Deps) {
   });
 
   /* ---------- website support & invite preview (used by apps/frontend) ---------- */
+  /**
+   * Latest app version (from app-version.json, re-read every minute: no restart needed).
+   * The app compares it with its own build number and shows an "Update" popup.
+   */
+  let versionCache: { at: number; body: unknown } | null = null;
+  app.get('/v1/app/version', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    if (!versionCache || Date.now() - versionCache.at > 60_000) {
+      let body: unknown = { android: null, ios: null };
+      try {
+        const file = config.APP_VERSION_FILE || fileURLToPath(new URL('../app-version.json', import.meta.url));
+        const j = JSON.parse(await readFile(file, 'utf8'));
+        const clean = (x: any) =>
+          x && Number.isFinite(Number(x.latestBuild))
+            ? {
+                latestVersion: String(x.latestVersion ?? ''),
+                latestBuild: Number(x.latestBuild),
+                minBuild: Number(x.minBuild ?? 0),
+                storeUrl: String(x.storeUrl ?? ''),
+                notes: Array.isArray(x.notes) ? x.notes.map(String).slice(0, 6) : [],
+              }
+            : null;
+        body = { android: clean(j.android), ios: clean(j.ios) };
+      } catch {
+        // no file / bad JSON → nothing to announce
+      }
+      versionCache = { at: Date.now(), body };
+    }
+    return reply.header('Cache-Control', 'public, max-age=300').send(versionCache.body);
+  });
+
   app.get('/v1/invites/:code/preview', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { code } = z.object({ code: z.string().trim().toUpperCase().max(16) }).parse(req.params);
     const inv = await repo.getInvite(code);

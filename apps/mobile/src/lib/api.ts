@@ -15,6 +15,14 @@ const BASE = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 export const SITE_URL = (process.env.EXPO_PUBLIC_SITE_URL || 'https://diya.jasdigitaltechnologies.com').replace(/\/$/, '');
 const TOKEN_KEY = 'diya.token';
 
+export interface StoreVersion {
+  latestVersion: string;
+  latestBuild: number;
+  minBuild: number;
+  storeUrl: string;
+  notes: string[];
+}
+
 /* ---------- token storage: Keychain / Keystore on phones, localStorage on web ---------- */
 async function getToken(): Promise<string | null> {
   if (Platform.OS === 'web') return globalThis.localStorage?.getItem(TOKEN_KEY) ?? null;
@@ -144,6 +152,17 @@ export const api = {
   /** AI assist (Gemini) through the Diya server. The API key lives only on the server. */
   async ai(action: string, payload: unknown) {
     return req('POST', '/v1/ai', { action, payload });
+  },
+
+  /** Latest app version per platform (public, no account needed). */
+  async appVersion(): Promise<{ android: StoreVersion | null; ios: StoreVersion | null } | null> {
+    if (!BASE) return null;
+    try {
+      const r = await fetch(`${BASE}/v1/app/version`, { headers: { accept: 'application/json' } });
+      return r.ok ? await r.json() : null;
+    } catch {
+      return null;
+    }
   },
 
   /** Voice typing fallback: a short recording (base64) → text. Audio is transcribed in memory, never stored. */

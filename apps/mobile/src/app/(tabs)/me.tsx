@@ -9,10 +9,11 @@ import { activeGoals, minuteLabel } from '@diya/core';
 import { Card, Screen, T } from '@/components/ui';
 import { img } from '@/lib/assets';
 import { api, SITE_URL } from '@/lib/api';
-import { cancelReminder, scheduleReminder } from '@/lib/device';
+import { cancelReminder, haptic, scheduleReminder } from '@/lib/device';
 import { useToday } from '@/lib/derived';
 import { deviceVoiceLang, voiceLangLabel } from '@/lib/languages';
 import { deleteAllPhotos } from '@/lib/photos';
+import { checkForUpdates, currentBuild, currentVersion, useUpdateUi } from '@/lib/updates';
 import { useStore } from '@/lib/store';
 import { C, F } from '@/theme';
 
@@ -192,6 +193,17 @@ export default function Me() {
         <Row icon="help-buoy-outline" title="Help & support" onPress={() => openSite('/support')} chevron />
         <Row icon="document-lock-outline" title="Privacy policy" onPress={() => openSite('/privacy')} chevron />
         <Row icon="document-text-outline" title="Terms of use" onPress={() => openSite('/terms')} chevron />
+        <Row
+          icon="cloud-download-outline"
+          title="Check for updates"
+          sub={`Version ${currentVersion() || '0.1'}${currentBuild() ? ` (build ${currentBuild()})` : ''}`}
+          onPress={async () => {
+            haptic.tap();
+            const o = await checkForUpdates(true);
+            if (o) useUpdateUi.getState().set(o);
+            else Alert.alert('You’re up to date ✨', 'This is the newest Diya.');
+          }}
+        />
         {accountId && (
           <Row
             icon="key-outline"
@@ -208,7 +220,7 @@ export default function Me() {
         </T>
       </Pressable>
       <T v="caption" style={{ textAlign: 'center', color: C.dim, marginTop: 6 }}>
-        Diya v0.2 · Light your diya. Unlock your day.
+        Diya{currentVersion() ? ` v${currentVersion()}` : ''} · Light your diya. Unlock your day.
       </T>
     </Screen>
   );

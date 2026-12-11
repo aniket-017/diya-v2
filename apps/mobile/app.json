@@ -139,6 +139,12 @@
       "eas": {
         "projectId": "3c112b9b-901e-400d-930f-7d8a772caff5"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3c112b9b-901e-400d-930f-7d8a772caff5",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }
