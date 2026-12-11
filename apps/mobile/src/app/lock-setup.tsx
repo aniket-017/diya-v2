@@ -2,14 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EMERGENCY_PER_WEEK, minuteLabel } from '@diya/core';
 
-import { LockProgress } from '@/components/lock-steps';
+import { LockWizard, POPULAR } from '@/components/lock-wizard';
 import { Backdrop, Button, Card, T } from '@/components/ui';
-import { haptic } from '@/lib/device';
+import { ensureNotificationPermission, haptic, syncNotifications } from '@/lib/device';
 import { lockStatus, lockSupported, native } from '@/lib/lock';
 import { useStore, type LockedApp } from '@/lib/store';
 import { previewLock, useLockHealth } from '@/lib/use-lock-health';
@@ -17,7 +17,6 @@ import { previewLock, useLockHealth } from '@/lib/use-lock-health';
 const androidUi = Platform.OS === 'android' || previewLock;
 import { C, F, MAX_W } from '@/theme';
 
-const POPULAR = ['com.instagram.android', 'com.google.android.youtube', 'com.facebook.katana', 'com.twitter.android', 'com.snapchat.android', 'com.reddit.frontpage', 'com.zhiliaoapp.musically', 'in.mohalla.sharechat'];
 const NIGHT_TIMES = [21 * 60, 21 * 60 + 30, 22 * 60, 22 * 60 + 30, 23 * 60];
 
 // Shown in previews (web / Expo Go) so the screen can be designed and reviewed.
@@ -37,7 +36,9 @@ export default function LockSetup() {
   const setLock = useStore((s) => s.setLock);
   const health = useLockHealth();
   const serviceOn = health.serviceOn;
-  const [help, setHelp] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const setupDone = health.steps.every((x) => x.done);
+  const showWizard = androidUi && !setupDone && !settingsOpen;
   const [apps, setApps] = useState<LockedApp[]>(lockSupported ? [] : PREVIEW_APPS);
   const [q, setQ] = useState('');
   const testUntil = useStore((s) => s.lockTestUntil);
@@ -50,10 +51,6 @@ export default function LockSetup() {
   }, []);
   const testing = Date.now() < testUntil;
 
-  const sdk = lockSupported ? (native?.sdkInt?.() ?? 0) : 0;
-  const maker = lockSupported ? (native?.manufacturer?.() ?? '') : '';
-  const strictMaker = /xiaomi|redmi|poco|oppo|vivo|realme|oneplus|iqoo|huawei|honor|tecno|infinix|itel/.test(maker);
-  const batteryOk = lockSupported ? (native?.isIgnoringBattery?.() ?? true) : true;
   useEffect(() => {
     if (!lockSupported) return;
     native!
@@ -91,12 +88,19 @@ export default function LockSetup() {
         <T v="body" style={{ color: C.muted, marginTop: 6 }}>
           Your chosen apps rest at night until you light your diya, and each morning until you read your plan.
         </T>
-        {lockSupported || previewLock ? (
-          <View style={{ marginTop: 16 }}>
-            <LockProgress health={health} />
-          </View>
+        {showWizard ? (
+          <LockWizard health={health} apps={apps} onSkip={() => setSettingsOpen(true)} />
+        ) : (
+        <>
+        {androidUi && !setupDone ? (
+          <Card style={[styles.note, { borderWidth: 1, borderColor: 'rgba(255,178,44,0.35)' }]}>
+            <Ionicons name="sparkles" size={18} color={C.flame} />
+            <View style={{ flex: 1 }}>
+              <T style={{ fontFamily: F.semibold, fontSize: 14, color: C.text }}>Setup isn’t finished ({health.doneCount} of 3)</T>
+              <Button kind="soft" title="Continue setup" onPress={() => setSettingsOpen(false)} style={{ marginTop: 10 }} />
+            </View>
+          </Card>
         ) : null}
-
         {androidUi ? (
           <Card style={[styles.note, { borderWidth: 1, borderColor: status.ok ? 'rgba(110,231,183,0.35)' : 'rgba(255,178,44,0.35)' }]}>
             <Ionicons name={status.ok ? 'checkmark-circle' : 'alert-circle'} size={18} color={status.ok ? C.success : C.flame} />
@@ -119,101 +123,9 @@ export default function LockSetup() {
           </Card>
         ) : null}
 
-        {/* Step 1: permission (Play Store "prominent disclosure") */}
-        {androidUi ? (
-          <>
-            <T v="label" style={styles.section}>
-              1 · Permission
-            </T>
-            <Card>
-              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
-                <View style={styles.icon}>
-                  <Ionicons name="shield-checkmark" size={20} color={C.flame} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <T v="h2" style={{ fontSize: 15 }}>
-                    Diya uses Android’s Accessibility service
-                  </T>
-                  <T v="caption" style={{ marginTop: 4, lineHeight: 19 }}>
-                    Only to notice when one of the apps you picked is opened, so Diya can show its screen first. Diya doesn’t read anything on your screen, doesn’t
-                    collect personal data and sends nothing anywhere.
-                  </T>
-                </View>
-              </View>
-              {serviceOn ? (
-                <View style={styles.okRow}>
-                  <Ionicons name="checkmark-circle" size={18} color={C.success} />
-                  <T style={{ fontFamily: F.semibold, color: C.success, fontSize: 14 }}>Allowed. Diya Lock is on</T>
-                </View>
-              ) : (
-                <>
-                  <View style={styles.howTo}>
-                    <T style={styles.howHead}>How to allow it (30 seconds)</T>
-                    {[
-                      ['Tap “Agree & open settings” below', 'Android’s Accessibility settings open.'],
-                      ['Tap “Installed apps”', 'On some phones it’s “Downloaded apps” or “Installed services”.'],
-                      ['Tap “Diya Lock” and switch it on', 'Then tap “Allow” on the message that pops up.'],
-                      ['Come back to Diya', 'This step ticks itself ✓ when it’s done.'],
-                    ].map(([t, d], i) => (
-                      <Step key={i} n={i + 1} title={t} detail={d} />
-                    ))}
-                  </View>
-                  <Button
-                    title="Agree & open settings"
-                    icon={<Ionicons name="open-outline" size={18} color="#2A1606" />}
-                    onPress={() => native?.openAccessibilitySettings()}
-                    disabled={!lockSupported}
-                    style={{ marginTop: 14 }}
-                  />
-                  <Pressable onPress={() => setHelp((h) => !h)} style={styles.helpToggle} hitSlop={6}>
-                    <Ionicons name="help-circle-outline" size={17} color={C.flame} />
-                    <T style={styles.helpToggleTxt}>Diya Lock is greyed out or says “Restricted setting”?</T>
-                    <Ionicons name={help ? 'chevron-up' : 'chevron-down'} size={16} color={C.muted} />
-                  </Pressable>
-                  {help ? (
-                    <View style={styles.help}>
-                      <T v="caption" style={{ lineHeight: 19, color: C.text }}>
-                        {sdk && sdk < 33
-                          ? 'Restart your phone and try again. If it’s still greyed out, check that no other “app lock” app is using Accessibility.'
-                          : 'Android 13+ blocks this for apps installed from a file (APK) until you allow it once:'}
-                      </T>
-                      {!sdk || sdk >= 33 ? (
-                        <>
-                          <Step n={1} title="Open Diya’s App info" detail="Button below." small />
-                          <Step n={2} title="Tap ⋮ (top-right) → “Allow restricted settings”" detail="Confirm with your PIN or fingerprint." small />
-                          <Step n={3} title="Come back and do steps 1–4 again" detail="Diya Lock can now be switched on." small />
-                          <Button kind="soft" title="Open Diya’s App info" onPress={() => native?.openAppDetails?.()} disabled={!native?.openAppDetails} style={{ marginTop: 12 }} />
-                          <T v="caption" style={{ marginTop: 8, fontSize: 12 }}>
-                            Installed from the Play Store? You won’t see this message.
-                          </T>
-                        </>
-                      ) : null}
-                    </View>
-                  ) : null}
-                </>
-              )}
-            </Card>
-          </>
-        ) : null}
-
-        {androidUi && lockSupported && serviceOn && !batteryOk ? (
-          <Card style={[styles.note, { borderWidth: 1, borderColor: 'rgba(255,178,44,0.25)' }]}>
-            <Ionicons name="battery-charging" size={18} color={C.flame} />
-            <View style={{ flex: 1 }}>
-              <T style={{ fontFamily: F.semibold, fontSize: 14, color: C.text }}>Keep Diya Lock running</T>
-              <T v="caption" style={{ marginTop: 3, lineHeight: 19 }}>
-                {strictMaker
-                  ? 'Your phone may switch Diya Lock off to save battery. In App info → Battery choose “No restrictions” (or “Don’t optimise”) and turn on Autostart if you see it.'
-                  : 'So Android never pauses the lock: set Diya to “Unrestricted” / “Don’t optimise” in battery settings.'}
-              </T>
-              <Button kind="soft" title="Open battery settings" onPress={() => (strictMaker ? native?.openAppDetails?.() : native?.openBatterySettings?.())} style={{ marginTop: 10 }} />
-            </View>
-          </Card>
-        ) : null}
-
         {/* Step 2: schedule */}
         <T v="label" style={styles.section}>
-          {androidUi ? '2 · ' : ''}When
+          When
         </T>
         <Card>
           <T v="h2" style={{ fontSize: 15 }}>
@@ -247,7 +159,7 @@ export default function LockSetup() {
 
         {/* Step 3: apps */}
         <T v="label" style={styles.section}>
-          {androidUi ? '3 · ' : ''}Apps to lock ({lock.apps.length})
+          Apps to lock ({lock.apps.length})
         </T>
         {Platform.OS !== 'ios' ? (
           <Card style={{ padding: 8 }}>
@@ -298,6 +210,8 @@ export default function LockSetup() {
           </>
         ) : null}
 
+        <ReminderRow />
+
         <Card style={[styles.note, { marginTop: 18 }]}>
           <Ionicons name="heart" size={16} color={C.flame} />
           <T v="caption" style={{ flex: 1 }}>
@@ -326,8 +240,47 @@ export default function LockSetup() {
           }}
           style={{ marginTop: 8 }}
         />
+        </>
+        )}
       </KeyboardAwareScrollView>
     </View>
+  );
+}
+
+/** One tap to allow reminders (or Diya's settings page if Android won't ask again). */
+function ReminderRow() {
+  const [granted, setGranted] = useState<boolean | null>(null);
+  const check = () => ensureNotificationPermission(false).then(setGranted).catch(() => {});
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    check();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && check());
+    return () => sub.remove();
+  }, []);
+  if (granted !== false) return null;
+  return (
+    <Card style={[styles.note, { marginTop: 18, alignItems: 'center' }]}>
+      <Ionicons name="notifications" size={18} color={C.flame} />
+      <View style={{ flex: 1 }}>
+        <T style={{ fontFamily: F.semibold, fontSize: 14, color: C.text }}>A gentle reminder before lock time</T>
+        <T v="caption" style={{ marginTop: 2 }}>
+          So you can light your diya before your apps rest.
+        </T>
+      </View>
+      <Pressable
+        style={styles.allowBtn}
+        onPress={async () => {
+          haptic.tap();
+          const ok = await ensureNotificationPermission(true);
+          if (ok) {
+            setGranted(true);
+            syncNotifications().catch(() => {});
+          } else Linking.openSettings().catch(() => {});
+        }}
+      >
+        <T style={styles.allowTxt}>Allow</T>
+      </Pressable>
+    </Card>
   );
 }
 
@@ -387,6 +340,8 @@ const styles = StyleSheet.create({
   helpToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingVertical: 4 },
   helpToggleTxt: { flex: 1, fontFamily: F.medium, fontSize: 13, color: C.text },
   help: { marginTop: 8, padding: 14, borderRadius: 16, backgroundColor: 'rgba(255,178,44,0.07)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.2)' },
+  allowBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 13, backgroundColor: C.flame },
+  allowTxt: { fontFamily: F.bold, fontSize: 13.5, color: '#2A1606' },
   okRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },

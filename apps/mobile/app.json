@@ -114,7 +114,7 @@
         {
           "photosPermission": "Diya lets you add a photo of your day to your diary. Photos stay on your phone.",
           "cameraPermission": "Diya lets you take a photo of your day for your diary. Photos stay on your phone.",
-          "microphonePermission": false
+          "microphonePermission": "Diya uses the microphone so you can speak your diary and your plan."
         }
       ],
       "expo-status-bar",

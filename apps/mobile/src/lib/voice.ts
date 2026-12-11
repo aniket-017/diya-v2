@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, AppState, Linking, Platform, ToastAndroid } from 'react-native';
 
 import { api } from './api';
 import { deviceVoiceLang } from './languages';
@@ -87,6 +87,8 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
   const [busy, setBusy] = useState(false);
   const [partial, setPartial] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /** the microphone permission is off: the button turns into a one-tap “Allow microphone” */
+  const [micBlocked, setMicBlocked] = useState(false);
 
   const onFinalRef = useRef(onFinal);
   onFinalRef.current = onFinal;
@@ -173,7 +175,7 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
     }
     try {
       const perm = await Audio.requestRecordingPermissionsAsync();
-      if (!perm.granted) return finish('Allow the microphone for Diya: Settings → Apps → Diya → Permissions → Microphone.');
+      if (!perm.granted) return (finish(null), setMicBlocked(true));
       await Audio.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
@@ -244,7 +246,7 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
       emptyRestarts.current++;
       return; // 'end' follows; it restarts while the user still wants to talk
     }
-    if (code === 'not-allowed') return finish('Allow the microphone for Diya: Settings → Apps → Diya → Permissions → Microphone.');
+    if (code === 'not-allowed') return (finish(null), setMicBlocked(true));
     if (code === 'audio-capture') return finish('Another app is using the microphone. Close it and try again.');
     // try another way after this session ends
     const t = tries.current;
@@ -313,7 +315,7 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
     }
     try {
       const perm = await Speech!.requestPermissionsAsync();
-      if (!perm.granted) return setError('Allow the microphone for Diya: Settings → Apps → Diya → Permissions → Microphone.');
+      if (!perm.granted) return setMicBlocked(true);
       mode.current = 'native';
       want.current = true;
       setListening(true);
@@ -325,6 +327,36 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
     }
   }, [busy, lang, startNative, startCloud]);
 
+  const micPerms = useCallback(async (ask: boolean) => {
+    const mod: any = Speech ?? (Audio ? { requestPermissionsAsync: Audio.requestRecordingPermissionsAsync, getPermissionsAsync: Audio.getRecordingPermissionsAsync } : null);
+    if (!mod) return { granted: false, canAskAgain: false };
+    return ask ? mod.requestPermissionsAsync() : mod.getPermissionsAsync();
+  }, []);
+
+  /** One tap: ask again, or (if Android won't ask any more) open Diya's settings page with a hint. */
+  const fixMic = useCallback(async () => {
+    const p = await micPerms(true).catch(() => ({ granted: false, canAskAgain: false }));
+    if (p.granted) {
+      setMicBlocked(false);
+      setError(null);
+      start();
+      return;
+    }
+    if (Platform.OS === 'android') ToastAndroid.show('Tap Permissions → Microphone → Allow', ToastAndroid.LONG);
+    Linking.openSettings().catch(() => {});
+  }, [micPerms, start]);
+
+  // came back from Settings with the mic allowed → ready again
+  useEffect(() => {
+    if (!micBlocked) return;
+    const sub = AppState.addEventListener('change', async (st) => {
+      if (st !== 'active') return;
+      const p = await micPerms(false).catch(() => null);
+      if (p?.granted) setMicBlocked(false);
+    });
+    return () => sub.remove();
+  }, [micBlocked, micPerms]);
+
   const stop = useCallback(() => {
     want.current = false;
     if (mode.current === 'cloud') return void stopCloud();
@@ -335,7 +367,7 @@ export function useVoice(onFinal: (text: string) => void, langOverride?: string)
     }
   }, [stopCloud, finish]);
 
-  return { listening, busy, partial, error, start, stop, toggle: () => (listening ? stop() : start()) };
+  return { listening, busy, partial, error, micBlocked, fixMic, start, stop, toggle: () => (micBlocked ? fixMic() : listening ? stop() : start()) };
 }
 
 /** Words this user is likely to say: their name, goal titles and recent task titles. */

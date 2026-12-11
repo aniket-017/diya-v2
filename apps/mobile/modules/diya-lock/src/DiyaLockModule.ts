@@ -19,6 +19,13 @@ declare class DiyaLockModule extends NativeModule<{}> {
   openAppDetails?(): void;
   isIgnoringBattery?(): boolean;
   openBatterySettings?(): void;
+  openLockSettings?(): void;
+  openRestrictedFix?(): void;
+  isServiceRunning?(): boolean;
+  requestIgnoreBattery?(): boolean;
+  needsMakerBattery?(): boolean;
+  openMakerBattery?(): void;
+  openAutostart?(): boolean;
 }
 
 /** null in Expo Go / web: the lock needs a development or store build. */

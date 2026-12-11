@@ -44,7 +44,14 @@ export function VoiceButton({ onText, onPartial, size = 44, label }: { onText: (
         </View>
       </Pressable>
       {label || v.busy ? <Text style={styles.label}>{v.busy ? 'Writing…' : v.listening ? 'Listening…' : label}</Text> : null}
-      {v.error ? <Text style={styles.err}>{v.error}</Text> : null}
+      {v.micBlocked ? (
+        <Pressable onPress={() => v.fixMic()} style={styles.allow} accessibilityRole="button">
+          <Ionicons name="mic" size={13} color="#2A1606" />
+          <Text style={styles.allowTxt}>Allow microphone</Text>
+        </Pressable>
+      ) : v.error ? (
+        <Text style={styles.err}>{v.error}</Text>
+      ) : null}
     </View>
   );
 }
@@ -52,5 +59,7 @@ export function VoiceButton({ onText, onPartial, size = 44, label }: { onText: (
 const styles = StyleSheet.create({
   btn: { backgroundColor: 'rgba(255,178,44,0.14)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.45)', alignItems: 'center', justifyContent: 'center' },
   label: { fontFamily: F.medium, fontSize: 11.5, color: C.muted, marginTop: 6 },
-  err: { fontFamily: F.regular, fontSize: 11.5, color: '#FF9C8A', marginTop: 4, textAlign: 'center', maxWidth: 220 },
+  allow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 14, backgroundColor: C.flame },
+  allowTxt: { fontFamily: F.semibold, fontSize: 12, color: '#2A1606' },
+  err: { fontFamily: F.regular, fontSize: 11.5, color: C.muted, marginTop: 4, textAlign: 'center', maxWidth: 220 },
 });

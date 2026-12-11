@@ -64,9 +64,10 @@ export function currentLockReason() {
 export function lockStatus(serviceOn: boolean): { ok: boolean; text: string } {
   const s = useStore.getState();
   if (!lockSupported) return { ok: false, text: 'This is Expo Go or the web. The lock only works in the installed Android app build (APK/AAB).' };
-  if (!serviceOn) return { ok: false, text: 'Diya Lock is off in Android Accessibility settings. Tap “Agree & open settings” and follow the 4 steps.' };
-  if (!s.lock.apps.length) return { ok: false, text: 'No apps chosen yet. Pick at least one app below.' };
-  if (!s.lock.enabled) return { ok: false, text: 'The main switch at the bottom is off.' };
+  if (!serviceOn) return { ok: false, text: 'Diya Lock isn’t allowed yet. Tap “Allow Diya Lock” above.' };
+  if (native?.isServiceRunning?.() === false && Date.now() - startedAt > 8000) return { ok: false, text: 'Your phone’s battery saver paused Diya Lock. Tap “Keep it awake” to fix it for good.' };
+  if (!s.lock.apps.length) return { ok: false, text: 'No apps chosen yet. Pick at least one app.' };
+  if (!s.lock.enabled) return { ok: false, text: 'Diya Lock is switched off (switch at the bottom).' };
   const c = buildLockConfig();
   const r = lockReason(new Date(), c);
   if (r === 'test') return { ok: true, text: 'Test running: open one of your chosen apps now.' };
@@ -80,37 +81,48 @@ export function lockStatus(serviceOn: boolean): { ok: boolean; text: string } {
   return { ok: true, text: `Ready. Apps lock tonight at ${minuteLabel(s.lock.nightMinute)}. Use “Test the lock” to try it now.` };
 }
 
-export type LockStepKey = 'permission' | 'apps' | 'on';
+export type LockStepKey = 'apps' | 'permission' | 'battery';
 export interface LockHealth {
   /** the real lock can run here (Android app build) */
   supported: boolean;
   serviceOn: boolean;
+  /** switched on, but the phone's battery saver has stopped it */
+  paused: boolean;
+  batteryOk: boolean;
   steps: { key: LockStepKey; title: string; sub: string; done: boolean }[];
   doneCount: number;
   /** everything needed for apps to actually lock */
   ready: boolean;
 }
 
-/** Which of the 3 setup steps are done. `serviceOn` comes from the native check (see useLockHealth). */
+/** Android's own battery exemption + (on Xiaomi, Oppo, Vivo…) the maker's battery page, confirmed by the user. */
+export function batteryState() {
+  if (!lockSupported) return { ok: false, android: false, maker: false, needsMaker: false };
+  const android = native?.isIgnoringBattery?.() ?? true;
+  const needsMaker = native?.needsMakerBattery?.() ?? false;
+  const maker = !needsMaker || useStore.getState().makerBatteryOk;
+  return { ok: android && maker, android, maker, needsMaker };
+}
+
+/** The 3 setup steps: apps → allow → keep awake. `serviceOn` comes from the native check (see useLockHealth). */
 export function lockHealth(serviceOn: boolean): LockHealth {
   const s = useStore.getState();
   const apps = s.lock.apps;
   const names = apps.slice(0, 2).map((a) => a.label).join(', ') + (apps.length > 2 ? ` +${apps.length - 2}` : '');
+  const bat = batteryState();
+  // give the service a few seconds after the app starts before calling it "paused"
+  const paused = lockSupported && serviceOn && native?.isServiceRunning?.() === false && Date.now() - startedAt > 8000;
   const steps = [
+    { key: 'apps' as const, title: 'Pick the apps', sub: apps.length ? names : 'Instagram, YouTube, games…', done: apps.length > 0 },
     {
       key: 'permission' as const,
       title: 'Allow Diya Lock',
-      sub: serviceOn ? 'Allowed in Accessibility settings' : 'One switch in Accessibility settings',
-      done: serviceOn,
+      sub: paused ? 'Paused by your phone, tap to fix' : serviceOn ? 'Allowed' : 'One switch, Diya takes you there',
+      done: serviceOn && !paused,
     },
-    { key: 'apps' as const, title: 'Pick the apps to lock', sub: apps.length ? names : 'Instagram, YouTube, games…', done: apps.length > 0 },
-    {
-      key: 'on' as const,
-      title: 'Turn the lock on',
-      sub: s.lock.enabled ? `Locks every night at ${minuteLabel(s.lock.nightMinute)}` : 'The main switch at the bottom',
-      done: s.lock.enabled,
-    },
+    { key: 'battery' as const, title: 'Keep it awake at night', sub: bat.ok ? 'Allowed' : 'So battery saver never stops it', done: bat.ok },
   ];
   const doneCount = steps.filter((x) => x.done).length;
-  return { supported: lockSupported, serviceOn, steps, doneCount, ready: doneCount === 3 };
+  return { supported: lockSupported, serviceOn, paused, batteryOk: bat.ok, steps, doneCount, ready: doneCount === 3 && s.lock.enabled };
 }
+const startedAt = Date.now();

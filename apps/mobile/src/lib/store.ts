@@ -86,6 +86,9 @@ interface State {
   lockNudgeAt: number;
   /** ok'd sending voice recordings to the Diya server on phones without a speech service */
   voiceCloudOk: boolean;
+  /** confirmed the phone maker's battery page (Xiaomi/Oppo/Vivo…: can't be read back) */
+  makerBatteryOk: boolean;
+  setMakerBatteryOk: (v: boolean) => void;
   setVoiceCloudOk: (v: boolean) => void;
   snoozeLockNudge: () => void;
 
@@ -147,6 +150,7 @@ const initial = {
   voiceLang: null as string | null,
   lockNudgeAt: 0,
   voiceCloudOk: false,
+  makerBatteryOk: false,
 };
 
 export const useStore = create<State>()(
@@ -263,6 +267,7 @@ export const useStore = create<State>()(
       setLock: (patch) => set({ lock: { ...get().lock, ...patch } }),
       snoozeLockNudge: () => set({ lockNudgeAt: Date.now() }),
       setVoiceCloudOk: (v) => set({ voiceCloudOk: v }),
+      setMakerBatteryOk: (v) => set({ makerBatteryOk: v }),
 
       useEmergency: (minutes = EMERGENCY_MINUTES) => {
         const now = Date.now();
@@ -349,7 +354,7 @@ export const useStore = create<State>()(
     {
       name: 'diya-store-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang, lockNudgeAt, voiceCloudOk }) => ({
+      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang, lockNudgeAt, voiceCloudOk, makerBatteryOk }) => ({
         name,
         onboarded,
         appLock,
@@ -371,6 +376,7 @@ export const useStore = create<State>()(
         voiceLang,
         lockNudgeAt,
         voiceCloudOk,
+        makerBatteryOk,
       }),
     },
   ),

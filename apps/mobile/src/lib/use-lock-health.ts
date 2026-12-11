@@ -12,13 +12,23 @@ export const previewLock = Platform.OS === 'web' && typeof location !== 'undefin
 export function useLockHealth() {
   const [serviceOn, setServiceOn] = useState(() => (lockSupported ? !!native?.isServiceEnabled() : false));
   const lock = useStore((s) => s.lock); // re-render on lock changes
+  const [, setTick] = useState(0);
   const refresh = useCallback(() => {
     if (lockSupported) setServiceOn(!!native?.isServiceEnabled());
+    setTick((n) => n + 1); // battery / running state are read fresh on render
   }, []);
   useFocusEffect(refresh);
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
-    return () => sub.remove();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      refresh();
+      setTimeout(refresh, 1200); // Android updates some settings a moment after we come back
+    });
+    const id = setInterval(refresh, 10000);
+    return () => {
+      sub.remove();
+      clearInterval(id);
+    };
   }, [refresh]);
   void lock;
   const h = lockHealth(serviceOn);
