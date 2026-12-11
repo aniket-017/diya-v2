@@ -5,7 +5,7 @@ import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import { byTime, minuteLabel, moodMeta, parseDay, type DayKey, type Entry, type Mood, type Task } from '@diya/core';
+import { byTime, entryPhotos, minuteLabel, moodMeta, parseDay, type DayKey, type Entry, type Mood, type Task } from '@diya/core';
 
 import { img, moodImg } from './assets';
 import { useStore } from './store';
@@ -92,8 +92,13 @@ export async function buildDiaryHtml(o: PrintOptions): Promise<{ html: string; p
   for (const day of days) {
     const es = (byDay.get(day) ?? []).sort((a, b) => a.createdAt - b.createdAt);
     const mood = es[0]?.mood;
-    const photo = o.photos ? es.find((e) => e.photo)?.photo : undefined;
-    const photoSrc = photo ? await dataUri(photo) : null;
+    // all the day's photos (up to 4 fit an A5 page): one big polaroid, or a small pile
+    const srcs: string[] = [];
+    if (o.photos) for (const u of es.flatMap(entryPhotos).slice(0, 4)) {
+      const d = await dataUri(u);
+      if (d) srcs.push(d);
+    }
+    const cap = esc(fmt(day, { day: 'numeric', month: 'short' }));
     const plan = o.plans ? [...(tasksByDay.get(day) ?? [])].sort(byTime) : [];
     pages.push(`
 <section class="page">
@@ -103,7 +108,15 @@ export async function buildDiaryHtml(o: PrintOptions): Promise<{ html: string; p
     ${mood ? `<div class="stamp">${moodPics[mood] ? `<img src="${moodPics[mood]}"/>` : ''}<span style="color:${moodMeta[mood].color}">${esc(moodMeta[mood].label)}</span></div>` : ''}
   </header>
   <div class="ink">${es.map((e) => `<p>${esc(e.text).replace(/\n/g, '<br/>')}</p>`).join('')}</div>
-  ${photoSrc ? `<figure class="polaroid"><span class="tape"></span><img src="${photoSrc}"/><figcaption>${esc(fmt(day, { day: 'numeric', month: 'short' }))}</figcaption></figure>` : ''}
+  ${
+    srcs.length === 1
+      ? `<figure class="polaroid"><span class="tape"></span><img src="${srcs[0]}"/><figcaption>${cap}</figcaption></figure>`
+      : srcs.length
+        ? `<div class="pile">${srcs
+            .map((src, i) => `<figure class="polaroid small" style="transform:rotate(${[-5, 4, -2, 6][i]}deg)"><span class="tape"></span><img src="${src}"/><figcaption>${cap}</figcaption></figure>`)
+            .join('')}</div>`
+        : ''
+  }
   ${
     plan.length
       ? `<div class="plan"><h4>The plan</h4>${plan
@@ -153,6 +166,10 @@ export async function buildDiaryHtml(o: PrintOptions): Promise<{ html: string; p
   .polaroid { float: right; width: 56mm; background: #fff; padding: 3mm 3mm 1mm; margin: 6mm 0 2mm 6mm; transform: rotate(3deg); box-shadow: 0 2mm 5mm rgba(42,31,92,.28); position: relative; }
   .polaroid img { width: 100%; height: 56mm; object-fit: cover; display: block; }
   .polaroid figcaption { font-size: 14pt; color: #6B5F8E; text-align: center; padding-top: 1mm; }
+  .pile { clear: both; display: flex; flex-wrap: wrap; justify-content: center; gap: 4mm; margin: 6mm 0 2mm; }
+  .polaroid.small { float: none; width: 40mm; margin: 0; }
+  .polaroid.small img { height: 40mm; }
+  .polaroid.small figcaption { font-size: 11pt; }
   .tape { position: absolute; top: -4mm; left: 50%; width: 24mm; height: 7mm; margin-left: -12mm; background: rgba(255,214,140,.75); transform: rotate(-6deg); }
   .plan { clear: both; margin-top: 6mm; padding-top: 3mm; border-top: .4mm dashed rgba(120,96,160,.35); font-size: 16pt; }
   .plan h4 { font-size: 15pt; font-weight: 700; margin-bottom: 1mm; color: #6B5F8E; }

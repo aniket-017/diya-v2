@@ -9,6 +9,11 @@ import {
   addDays,
   freeSlot,
   GOAL_ICON_LABEL,
+  guessGoalIcon,
+  PART_START,
+  stepStatus,
+  type DayPart,
+  type GoalStep,
   GOAL_ICONS,
   goalIcon,
   type GoalIcon,
@@ -26,10 +31,11 @@ import { Image } from 'expo-image';
 import { GoalIconImg } from '@/components/goal-icon';
 import { Backdrop, Button, Card, T } from '@/components/ui';
 import { goalImg, img } from '@/lib/assets';
-import { aiOnline, goalSteps } from '@/lib/ai';
+import { aiOnline, goalSteps, shapeGoal } from '@/lib/ai';
+import { VoiceButton } from '@/components/voice-button';
 import { useToday } from '@/lib/derived';
 import { haptic } from '@/lib/device';
-import { useStore } from '@/lib/store';
+import { uid, useStore } from '@/lib/store';
 import { C, F, MAX_W } from '@/theme';
 
 /** Goals: short-term and long-term, max 3 active. Daily tasks link to them; Lau can break them into next steps. */
@@ -111,15 +117,24 @@ export default function Goals() {
 
 /* ------------------------------------------------------------------ card */
 
+const PART_LABEL: Record<DayPart, string> = { morning: 'morning', afternoon: 'afternoon', evening: 'evening', any: 'any time' };
+const durLabel = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
+
 function GoalCard({ p, today, onEdit }: { p: GoalProgress; today: string; onEdit: () => void }) {
   const updateGoal = useStore((s) => s.updateGoal);
   const addTasks = useStore((s) => s.addTasks);
   const tasks = useStore((s) => s.tasks);
-  const [steps, setSteps] = useState<string[] | null>(null);
-  const [added, setAdded] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState(0);
+  const [ai, setAi] = useState(aiOnline());
+  const late = new Date().getHours() >= 21;
+  const [dayChoice, setDayChoice] = useState<'today' | 'tomorrow'>('tomorrow');
   const g = p.goal;
   const tomorrow = addDays(today, 1);
+  const steps = g.steps ?? [];
+  const withState = steps.map((st) => ({ st, ...stepStatus(st, g.id, tasks) }));
+  const fresh = withState.filter((x) => x.state === 'new');
+  const next = withState.find((x) => x.state === 'planned');
 
   const status =
     p.status === 'new'
@@ -134,18 +149,34 @@ function GoalCard({ p, today, onEdit }: { p: GoalProgress; today: string; onEdit
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const doneDays = new Set(tasks.filter((x) => x.goalId === g.id && x.done).map((x) => x.day));
 
-  const askSteps = async () => {
+  /** fetch steps; keep the ones already planned or done, replace unused ones */
+  const askSteps = async (more = false) => {
+    haptic.tap();
     setBusy(true);
-    const r = await goalSteps(g);
+    const keep = withState.filter((x) => x.state !== 'new').map((x) => x.st).slice(-4);
+    const r = await goalSteps(g, steps.map((x) => x.title), more ? round + 1 : 0);
     setBusy(false);
-    setSteps(r.steps);
+    setAi(r.ai);
+    if (more) setRound(round + 1);
+    updateGoal(g.id, { steps: [...keep, ...r.steps.map((x) => ({ ...x, id: uid() }))] });
   };
-  const toTomorrow = (title: string) => {
+  const place = (st: GoalStep, day: string, planned: { startMinute: number; durationMin: number }[]) => {
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const from = Math.max(PART_START[st.part], day === today ? Math.ceil((nowMin + 30) / 30) * 30 : 0);
+    return freeSlot(planned, from, st.durationMin);
+  };
+  const addSteps = (list: GoalStep[]) => {
+    const day = dayChoice === 'today' && !late ? today : tomorrow;
+    const planned: { startMinute: number; durationMin: number }[] = tasks.filter((x) => x.day === day);
+    const items = list.map((st) => {
+      const startMinute = place(st, day, planned);
+      planned.push({ startMinute, durationMin: st.durationMin });
+      return { title: st.title, startMinute, durationMin: st.durationMin, goalId: g.id };
+    });
     haptic.success();
-    const planned = tasks.filter((x) => x.day === tomorrow);
-    addTasks(tomorrow, [{ title, startMinute: freeSlot(planned, 18 * 60, 30), durationMin: 30, goalId: g.id }]);
-    setAdded([...added, title]);
+    addTasks(day, items);
   };
+  const dismiss = (id: string) => updateGoal(g.id, { steps: steps.filter((x) => x.id !== id) });
   const achieve = () => {
     const go = () => {
       haptic.success();
@@ -157,6 +188,7 @@ function GoalCard({ p, today, onEdit }: { p: GoalProgress; today: string; onEdit
       { text: 'Yes, achieved!', onPress: go },
     ]);
   };
+  const dayName = (d?: string) => (d === today ? 'today' : d === tomorrow ? 'tomorrow' : d ? parseDay(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
 
   return (
     <Animated.View entering={FadeInDown.duration(300)} layout={LinearTransition}>
@@ -177,6 +209,11 @@ function GoalCard({ p, today, onEdit }: { p: GoalProgress; today: string; onEdit
           </View>
           <Ionicons name="create-outline" size={18} color={C.dim} />
         </Pressable>
+        {g.why ? (
+          <T v="caption" style={styles.why}>
+            “{g.why}”
+          </T>
+        ) : null}
 
         <View style={styles.stats}>
           <View style={styles.dots}>
@@ -189,32 +226,78 @@ function GoalCard({ p, today, onEdit }: { p: GoalProgress; today: string; onEdit
         <T v="caption" style={{ fontSize: 12.5 }}>
           {p.done7} done this week · {p.done} in total
         </T>
-
-        {steps ? (
-          <View style={styles.steps}>
-            <T v="label" style={{ marginBottom: 6 }}>
-              {aiOnline() ? 'Next steps from Lau ✨' : 'Next steps'}
+        {next ? (
+          <View style={styles.nextBox}>
+            <Ionicons name="arrow-forward-circle" size={18} color={C.flame} />
+            <T style={{ flex: 1, fontFamily: F.medium, fontSize: 13.5, color: C.text }} numberOfLines={1}>
+              Next: {next.st.title}
             </T>
-            {steps.map((st) => {
-              const on = added.includes(st);
-              return (
-                <View key={st} style={styles.stepRow}>
-                  <T style={{ flex: 1, fontFamily: F.medium, fontSize: 14, color: C.text }}>{st}</T>
-                  <Pressable onPress={() => !on && toTomorrow(st)} disabled={on} style={[styles.stepAdd, on && styles.stepAdded]}>
-                    <Ionicons name={on ? 'checkmark' : 'add'} size={14} color={on ? C.success : '#2A1606'} />
-                    <T style={[styles.stepAddTxt, on && { color: C.success }]}>{on ? 'Added' : 'Tomorrow'}</T>
-                  </Pressable>
+            <T v="caption" style={{ fontSize: 12 }}>
+              {dayName(next.day)}
+            </T>
+          </View>
+        ) : null}
+
+        {steps.length ? (
+          <View style={styles.steps}>
+            <View style={styles.stepsHead}>
+              <T v="label">{ai ? 'Next steps from Lau ✨' : 'Next steps'}</T>
+              {!late ? (
+                <View style={styles.seg}>
+                  {(['today', 'tomorrow'] as const).map((d) => (
+                    <Pressable key={d} onPress={() => setDayChoice(d)} style={[styles.segBtn, dayChoice === d && styles.segOn]}>
+                      <T style={[styles.segTxt, dayChoice === d && { color: '#2A1606' }]}>{d === 'today' ? 'Today' : 'Tomorrow'}</T>
+                    </Pressable>
+                  ))}
                 </View>
-              );
-            })}
+              ) : null}
+            </View>
+            {withState.map(({ st, state, day }) => (
+              <Animated.View key={st.id} entering={FadeInDown.duration(220)} layout={LinearTransition} style={styles.stepRow}>
+                <View style={{ flex: 1 }}>
+                  <T style={[styles.stepTitle, state === 'done' && styles.stepDone]}>{st.title}</T>
+                  <T v="caption" style={{ fontSize: 12, marginTop: 2 }}>
+                    {durLabel(st.durationMin)} · {PART_LABEL[st.part]}
+                  </T>
+                </View>
+                {state === 'new' ? (
+                  <>
+                    <Pressable onPress={() => addSteps([st])} style={styles.stepAdd} accessibilityLabel={`Add ${st.title}`}>
+                      <Ionicons name="add" size={14} color="#2A1606" />
+                      <T style={styles.stepAddTxt}>{dayChoice === 'today' && !late ? 'Today' : 'Tomorrow'}</T>
+                    </Pressable>
+                    <Pressable onPress={() => dismiss(st.id)} hitSlop={8} accessibilityLabel="Not this one">
+                      <Ionicons name="close" size={16} color={C.dim} />
+                    </Pressable>
+                  </>
+                ) : (
+                  <View style={[styles.stepAdd, styles.stepAdded]}>
+                    <Ionicons name={state === 'done' ? 'checkmark-done' : 'checkmark'} size={14} color={C.success} />
+                    <T style={[styles.stepAddTxt, { color: C.success }]}>{state === 'done' ? 'Done' : `Planned ${dayName(day)}`}</T>
+                  </View>
+                )}
+              </Animated.View>
+            ))}
+            <View style={styles.stepsFoot}>
+              {fresh.length > 1 ? (
+                <Pressable onPress={() => addSteps(fresh.map((x) => x.st))} style={styles.footBtn}>
+                  <Ionicons name="calendar" size={14} color={C.flame} />
+                  <T style={styles.actTxt}>Add all {fresh.length}</T>
+                </Pressable>
+              ) : null}
+              <Pressable onPress={() => askSteps(true)} disabled={busy} style={styles.footBtn}>
+                {busy ? <Image source={img.thinking} style={{ width: 20, height: 20 }} contentFit="contain" /> : <Ionicons name="refresh" size={14} color={C.flame} />}
+                <T style={styles.actTxt}>{busy ? 'Thinking…' : 'More ideas'}</T>
+              </Pressable>
+            </View>
           </View>
         ) : null}
 
         <View style={styles.actions}>
-          {!steps ? (
-            <Pressable onPress={askSteps} disabled={busy} style={styles.act}>
-              {busy ? <Image source={img.thinking} style={{ width: 22, height: 22 }} contentFit="contain" /> : <Ionicons name="sparkles" size={15} color={C.flame} />}
-              <T style={styles.actTxt}>{busy ? 'Thinking…' : 'Plan next steps'}</T>
+          {!steps.length ? (
+            <Pressable onPress={() => askSteps(false)} disabled={busy} style={[styles.act, styles.actMain]}>
+              {busy ? <Image source={img.thinking} style={{ width: 22, height: 22 }} contentFit="contain" /> : <Ionicons name="sparkles" size={15} color="#2A1606" />}
+              <T style={[styles.actTxt, { color: '#2A1606' }]}>{busy ? 'Thinking…' : 'Plan next steps'}</T>
             </Pressable>
           ) : (
             <View style={{ flex: 1 }} />
@@ -237,17 +320,44 @@ function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) {
   const deleteGoal = useStore((s) => s.deleteGoal);
   const t = useToday();
   const [title, setTitle] = useState(goal?.title ?? '');
+  const [why, setWhy] = useState(goal?.why ?? '');
   const [icon, setIcon] = useState<GoalIcon>(goal ? goalIcon(goal) : 'target');
+  const [iconTouched, setIconTouched] = useState(!!goal);
   const [target, setTarget] = useState<number | null | 'keep'>(goal ? 'keep' : 30);
+  const [shaping, setShaping] = useState(false);
+  const [idea, setIdea] = useState<{ title: string; days: number; icon: GoalIcon; why?: string } | null>(null);
   const horizonFor = (days: number | null): GoalHorizon => GOAL_TARGETS.find((x) => x.days === days)?.horizon ?? 'long';
 
+  const changeTitle = (v: string) => {
+    setTitle(v);
+    setIdea(null);
+    if (!iconTouched) setIcon(guessGoalIcon(v)); // the picture follows the words until you pick one
+  };
+  const shape = async () => {
+    haptic.tap();
+    setShaping(true);
+    const r = await shapeGoal(title, why);
+    setShaping(false);
+    if (r) setIdea(r);
+    else Alert.alert('Couldn’t reach Lau', 'Check your internet and try again.');
+  };
+  const useIdea = () => {
+    if (!idea) return;
+    haptic.success();
+    setTitle(idea.title);
+    setIcon(idea.icon);
+    setIconTouched(true);
+    setTarget(idea.days);
+    if (!why.trim() && idea.why) setWhy(idea.why);
+    setIdea(null);
+  };
   const save = () => {
     if (!title.trim()) return;
     haptic.success();
     const targetDay = target === 'keep' ? (goal?.targetDay ?? null) : target === null ? null : addDays(t.today, target);
     const horizon = target === 'keep' ? (goal?.horizon ?? 'long') : horizonFor(target);
-    if (goal) updateGoal(goal.id, { title: title.trim(), icon, targetDay, horizon });
-    else addGoal({ title, icon, targetDay, horizon });
+    if (goal) updateGoal(goal.id, { title: title.trim(), icon, targetDay, horizon, why: why.trim() || undefined });
+    else addGoal({ title, icon, targetDay, horizon, why });
     onDone();
   };
   const remove = () => {
@@ -262,30 +372,85 @@ function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) {
       { text: 'Delete', style: 'destructive', onPress: go },
     ]);
   };
+  const daysLabel = (d: number) => GOAL_TARGETS.find((x) => x.days === d)?.label ?? `${d} days`;
 
   return (
     <Card style={{ borderWidth: 1, borderColor: 'rgba(255,178,44,0.35)' }}>
       <T v="label" style={{ marginBottom: 10 }}>
         {goal ? 'Edit goal' : 'New goal'}
       </T>
-      <TextInput
-        value={title}
-        onChangeText={setTitle}
-        placeholder="e.g. Run a 10K, Learn Spanish, Save ₹50,000"
-        placeholderTextColor={C.dim}
-        maxLength={60}
-        autoFocus={!goal}
-        style={styles.input}
-      />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 12 }}>
+      <View style={styles.inputRow}>
+        <TextInput
+          value={title}
+          onChangeText={changeTitle}
+          placeholder="e.g. Run a 10K, Learn Spanish, Save ₹50,000"
+          placeholderTextColor={C.dim}
+          maxLength={60}
+          autoFocus={!goal}
+          style={[styles.input, { flex: 1 }]}
+        />
+        <VoiceButton size={44} onText={(said) => changeTitle(title.trim() ? `${title.trim()} ${said}` : said.replace(/[.]+$/, ''))} />
+      </View>
+
+      {aiOnline() && title.trim().length > 2 ? (
+        <Pressable onPress={shape} disabled={shaping} style={styles.shape}>
+          {shaping ? <Image source={img.thinking} style={{ width: 22, height: 22 }} contentFit="contain" /> : <Ionicons name="sparkles" size={15} color={C.flame} />}
+          <T style={styles.actTxt}>{shaping ? 'Lau is thinking…' : 'Make it clear with Lau'}</T>
+        </Pressable>
+      ) : null}
+      {idea ? (
+        <Animated.View entering={FadeInDown.duration(220)} style={styles.idea}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Image source={goalImg[idea.icon]} style={{ width: 40, height: 40 }} contentFit="contain" />
+            <View style={{ flex: 1 }}>
+              <T style={{ fontFamily: F.semibold, fontSize: 15, color: C.text }}>{idea.title}</T>
+              <T v="caption" style={{ fontSize: 12, marginTop: 2 }}>
+                in {daysLabel(idea.days)}
+                {idea.why && !why.trim() ? ` · “${idea.why}”` : ''}
+              </T>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <Button kind="ghost" title="Keep mine" onPress={() => setIdea(null)} style={{ flex: 1 }} />
+            <Button title="Use this" onPress={useIdea} style={{ flex: 1 }} />
+          </View>
+        </Animated.View>
+      ) : null}
+
+      <T v="caption" style={{ marginTop: 14, marginBottom: 8 }}>
+        Why does it matter? <T v="caption" style={{ color: C.dim }}>(optional, it keeps you going)</T>
+      </T>
+      <View style={styles.inputRow}>
+        <TextInput
+          value={why}
+          onChangeText={setWhy}
+          placeholder="So I can play with my kids without getting tired"
+          placeholderTextColor={C.dim}
+          maxLength={140}
+          multiline
+          style={[styles.input, styles.whyInput, { flex: 1 }]}
+        />
+        <VoiceButton size={40} onText={(said) => setWhy((w) => (w.trim() ? `${w.trim()} ${said}` : said))} />
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 14 }}>
         {GOAL_ICONS.map((ic) => (
-          <Pressable key={ic} onPress={() => setIcon(ic)} style={[styles.emojiPick, icon === ic && styles.emojiOn]} accessibilityLabel={GOAL_ICON_LABEL[ic]}>
+          <Pressable
+            key={ic}
+            onPress={() => {
+              setIcon(ic);
+              setIconTouched(true);
+            }}
+            style={[styles.emojiPick, icon === ic && styles.emojiOn]}
+            accessibilityLabel={GOAL_ICON_LABEL[ic]}
+          >
             <Image source={goalImg[ic]} style={{ width: 40, height: 40 }} contentFit="contain" />
           </Pressable>
         ))}
       </ScrollView>
       <T v="caption" style={{ marginTop: 6, fontSize: 12, color: C.flame }}>
         {GOAL_ICON_LABEL[icon]}
+        {!iconTouched && icon !== 'target' ? ' · picked from your words' : ''}
       </T>
       <T v="caption" style={{ marginTop: 12, marginBottom: 8 }}>
         By when?
@@ -329,7 +494,23 @@ const styles = StyleSheet.create({
   dotOn: { backgroundColor: C.flame },
   status: { fontFamily: F.semibold, fontSize: 12.5 },
   steps: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
+  stepsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  stepTitle: { fontFamily: F.medium, fontSize: 14.5, color: C.text },
+  stepDone: { color: C.muted, textDecorationLine: 'line-through' },
+  stepsFoot: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  footBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.1)' },
+  seg: { flexDirection: 'row', padding: 3, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.06)' },
+  segBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  segOn: { backgroundColor: C.flame },
+  segTxt: { fontFamily: F.semibold, fontSize: 12, color: C.muted },
+  why: { fontStyle: 'italic', marginTop: 10, lineHeight: 19 },
+  nextBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, padding: 10, borderRadius: 14, backgroundColor: 'rgba(255,178,44,0.08)' },
+  actMain: { backgroundColor: C.flame, borderColor: C.flame },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  whyInput: { fontFamily: F.regular, fontSize: 15, minHeight: 48 },
+  shape: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, height: 34, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.1)' },
+  idea: { marginTop: 12, padding: 14, borderRadius: 16, backgroundColor: 'rgba(255,178,44,0.07)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.3)' },
   stepAdd: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 999, backgroundColor: C.flame },
   stepAdded: { backgroundColor: 'rgba(110,231,183,0.12)' },
   stepAddTxt: { fontFamily: F.semibold, fontSize: 12, color: '#2A1606' },

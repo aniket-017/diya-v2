@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, dayKey, parseDay, type DayKey } from '@diya/core';
+import { addDays, dayKey, entryPhotos, parseDay, type DayKey } from '@diya/core';
 
 import { DiaryPage } from '@/components/diary-page';
 import { Backdrop, Button, Card, T } from '@/components/ui';
@@ -55,7 +55,7 @@ export default function PrintScreen() {
     const d = days[0];
     if (!d) return null;
     const es = entries.filter((e) => e.day === d).sort((a, b) => a.createdAt - b.createdAt);
-    return { day: d, mood: es[0].mood, text: es.map((e) => e.text).join('\n\n'), photo: photos ? es.find((e) => e.photo)?.photo : undefined };
+    return { day: d, mood: es[0].mood, text: es.map((e) => e.text).join('\n\n'), photos: photos ? es.flatMap(entryPhotos) : [] };
   }, [days, entries, photos]);
 
   const run = async (kind: 'pdf' | 'print') => {
@@ -127,7 +127,7 @@ export default function PrintScreen() {
         </T>
         {preview ? (
           <View pointerEvents="none">
-            <DiaryPage day={preview.day} mood={preview.mood} text={preview.text} photo={preview.photo} minLines={4} />
+            <DiaryPage day={preview.day} mood={preview.mood} text={preview.text} photos={preview.photos} minLines={4} />
           </View>
         ) : (
           <Card style={{ alignItems: 'center', paddingVertical: 28 }}>

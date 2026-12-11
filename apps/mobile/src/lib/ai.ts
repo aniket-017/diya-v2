@@ -1,12 +1,18 @@
 import {
   activeGoals,
   addDays,
-  defaultGoalSteps,
+  dayKey,
+  GOAL_ICONS,
   goalProgress,
+  goalStepIdeas,
+  guessGoalIcon,
   parsePlanText,
   suggestPlan,
   type DayKey,
+  type DayPart,
   type Goal,
+  type GoalIcon,
+  type GoalStep,
   type Mood,
   type ParsedTask,
   type PlanSuggestion,
@@ -146,18 +152,50 @@ export async function suggestTomorrow(input: {
 }
 
 /** Break a goal into 3–5 small, concrete next actions (each fits in one planned task). */
-export async function goalSteps(goal: Goal): Promise<{ steps: string[]; ai: boolean }> {
+/**
+ * 3 next steps for a goal, each with minutes and best time of day.
+ * AI when on (knows what's done and why it matters), else ideas for this kind of goal.
+ * `exclude` = steps already shown, so "More ideas" gives new ones.
+ */
+export async function goalSteps(goal: Goal, exclude: string[] = [], round = 0): Promise<{ steps: Omit<GoalStep, 'id'>[]; ai: boolean }> {
   const s = useStore.getState();
   const done = s.tasks
     .filter((t) => t.goalId === goal.id && t.done)
     .slice(-10)
     .map((t) => t.title);
-  const r = await call<{ steps: string[] }>('steps', { goal: goal.title, horizon: goal.horizon, targetDay: goal.targetDay, done });
+  const r = await call<{ steps: (string | { title?: string; minutes?: number; part?: string })[] }>('steps', {
+    goal: goal.title,
+    why: goal.why,
+    horizon: goal.horizon,
+    targetDay: goal.targetDay,
+    done,
+    exclude,
+  });
+  const parts: DayPart[] = ['morning', 'afternoon', 'evening', 'any'];
   const steps = (r?.steps ?? [])
-    .map((x) => String(x).trim().slice(0, 60))
-    .filter(Boolean)
-    .slice(0, 5);
-  return steps.length ? { steps, ai: true } : { steps: defaultGoalSteps(goal), ai: false };
+    .map((x) =>
+      typeof x === 'string'
+        ? { title: x, durationMin: 30, part: 'any' as DayPart } // older server: titles only
+        : {
+            title: String(x.title ?? ''),
+            durationMin: Math.max(5, Math.min(180, Math.round(Number(x.minutes) || 30))),
+            part: (parts.includes(x.part as DayPart) ? x.part : 'any') as DayPart,
+          },
+    )
+    .map((x) => ({ ...x, title: x.title.trim().replace(/[.]+$/, '').slice(0, 60) }))
+    .filter((x) => x.title && !exclude.some((e) => e.toLowerCase() === x.title.toLowerCase()))
+    .slice(0, 3);
+  return steps.length ? { steps, ai: true } : { steps: goalStepIdeas(goal, [...exclude, ...done], round), ai: false };
+}
+
+/** "Make it clear": a vague wish → a specific goal title, deadline, icon (and a why). Null when AI is off. */
+export async function shapeGoal(text: string, why?: string): Promise<{ title: string; days: number; icon: GoalIcon; why?: string } | null> {
+  if (!text.trim()) return null;
+  const r = await call<{ title?: string; days?: number; icon?: string; why?: string }>('shape', { text, why, today: dayKey() });
+  if (!r?.title) return null;
+  const icon = (GOAL_ICONS as readonly string[]).includes(String(r.icon)) ? (r.icon as GoalIcon) : guessGoalIcon(r.title);
+  const days = [7, 30, 91, 182, 365].includes(Number(r.days)) ? Number(r.days) : 30;
+  return { title: r.title.trim().replace(/[.]+$/, '').slice(0, 60), days, icon, why: r.why?.trim().slice(0, 120) || undefined };
 }
 
 /** A short coach-style read of the week. */

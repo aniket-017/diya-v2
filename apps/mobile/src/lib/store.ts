@@ -6,6 +6,8 @@ import {
   addDays,
   dayKey,
   EMERGENCY_MINUTES,
+  entryPhotos,
+  MAX_PHOTOS,
   ritualDay,
   type DayKey,
   type Entry,
@@ -92,12 +94,14 @@ interface State {
   setVoiceCloudOk: (v: boolean) => void;
   snoozeLockNudge: () => void;
 
-  addGoal: (g: { title: string; horizon: GoalHorizon; icon: GoalIcon; targetDay: DayKey | null }) => Goal;
+  addGoal: (g: { title: string; horizon: GoalHorizon; icon: GoalIcon; targetDay: DayKey | null; why?: string }) => Goal;
   updateGoal: (id: string, patch: Partial<Omit<Goal, 'id' | 'createdAt'>>) => void;
   deleteGoal: (id: string) => void;
   /** add tasks to an existing day plan (e.g. AI next steps → tomorrow) */
   addTasks: (day: DayKey, items: PlanInput[]) => void;
-  setEntryPhoto: (id: string, photo: string | undefined) => void;
+  /** add photos to a day (capped at MAX_PHOTOS) */
+  addEntryPhotos: (id: string, uris: string[]) => void;
+  removeEntryPhoto: (id: string, uri: string) => void;
   setVoiceLang: (lang: string | null) => void;
   finishOnboarding: (name: string) => void;
   setName: (name: string) => void;
@@ -110,7 +114,7 @@ interface State {
   deleteEntry: (id: string) => void;
   toggleTask: (id: string) => void;
   /** Finish tonight's ritual: reflection + today's review + tomorrow's plan. */
-  completeRitual: (p: { text: string; mood: Mood; tags: EntryTag[]; plan: PlanInput[]; photo?: string }) => void;
+  completeRitual: (p: { text: string; mood: Mood; tags: EntryTag[]; plan: PlanInput[]; photos?: string[] }) => void;
   ackMorning: () => void;
   savePlan: (day: DayKey, plan: PlanInput[]) => void;
   setLock: (patch: Partial<LockSettings>) => void;
@@ -179,12 +183,12 @@ export const useStore = create<State>()(
           tasks: get().tasks.map((t) => (t.id === id ? { ...t, done: !t.done, doneAt: !t.done ? Date.now() : undefined } : t)),
         }),
 
-      completeRitual: ({ text, mood, tags, plan, photo }) => {
+      completeRitual: ({ text, mood, tags, plan, photos }) => {
         const s = get();
         const rd = ritualDay(new Date(), s.lock.dayStartMinute);
         const tomorrow = addDays(rd, 1);
         const now = Date.now();
-        const entry: Entry = { id: uid(), day: rd, text: text.trim(), mood, tags, ...(photo ? { photo } : {}), createdAt: now, updatedAt: now };
+        const entry: Entry = { id: uid(), day: rd, text: text.trim(), mood, tags, ...(photos?.length ? { photos: photos.slice(0, MAX_PHOTOS) } : {}), createdAt: now, updatedAt: now };
         const newTasks: Task[] = plan
           .filter((p) => p.title.trim())
           .map((p) => ({
@@ -229,8 +233,17 @@ export const useStore = create<State>()(
         set({ tasks: [...get().tasks.filter((t) => t.day !== day), ...next] });
       },
 
-      addGoal: ({ title, horizon, icon, targetDay }) => {
-        const g: Goal = { id: uid(), title: title.trim().slice(0, 60), horizon, icon, targetDay, createdAt: Date.now(), doneAt: null };
+      addGoal: ({ title, horizon, icon, targetDay, why }) => {
+        const g: Goal = {
+          id: uid(),
+          title: title.trim().slice(0, 60),
+          horizon,
+          icon,
+          targetDay,
+          ...(why?.trim() ? { why: why.trim().slice(0, 140) } : {}),
+          createdAt: Date.now(),
+          doneAt: null,
+        };
         set({ goals: [...get().goals, g] });
         return g;
       },
@@ -257,7 +270,16 @@ export const useStore = create<State>()(
           }));
         set({ tasks: [...get().tasks, ...fresh] });
       },
-      setEntryPhoto: (id, photo) => set({ entries: get().entries.map((e) => (e.id === id ? { ...e, photo, updatedAt: Date.now() } : e)) }),
+      addEntryPhotos: (id, uris) =>
+        set({
+          entries: get().entries.map((e) =>
+            e.id === id ? { ...e, photo: undefined, photos: [...entryPhotos(e), ...uris].slice(0, MAX_PHOTOS), updatedAt: Date.now() } : e,
+          ),
+        }),
+      removeEntryPhoto: (id, uri) =>
+        set({
+          entries: get().entries.map((e) => (e.id === id ? { ...e, photo: undefined, photos: entryPhotos(e).filter((u) => u !== uri), updatedAt: Date.now() } : e)),
+        }),
       setVoiceLang: (voiceLang) => set({ voiceLang }),
 
       startLockTest: (minutes = 2) => set({ lockTestUntil: Date.now() + minutes * 60000 }),

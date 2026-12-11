@@ -21,6 +21,7 @@ export function DiaryPage({
   mood,
   text,
   photo,
+  photos,
   editable,
   onChangeText,
   placeholder,
@@ -32,7 +33,9 @@ export function DiaryPage({
     day: DayKey;
     mood: Mood | null;
     text: string;
+    /** @deprecated one photo; use photos */
     photo?: string;
+    photos?: string[];
     editable?: boolean;
     onChangeText?: (t: string) => void;
     placeholder?: string;
@@ -91,34 +94,75 @@ export function DiaryPage({
         )}
       </View>
 
-      {photo ? <Polaroid uri={photo} day={day} onPress={onPhotoPress} /> : null}
+      {(photos?.length ? photos : photo ? [photo] : []).length ? (
+        <PolaroidStack uris={photos?.length ? photos : [photo!]} day={day} onPress={onPhotoPress} />
+      ) : null}
       {footer}
     </View>
   );
 }
 
 /** The photo of the day, dropped onto the page like a taped polaroid. */
-export function Polaroid({ uri, day, onPress, size = 210 }: { uri: string; day: DayKey; onPress?: () => void; size?: number }) {
+export function Polaroid({
+  uri,
+  day,
+  onPress,
+  size = 210,
+  tilt = 3,
+  delay = 80,
+  inStack,
+}: {
+  uri: string;
+  day: DayKey;
+  onPress?: () => void;
+  size?: number;
+  /** resting angle in degrees */
+  tilt?: number;
+  delay?: number;
+  inStack?: boolean;
+}) {
   const drop = useSharedValue(0);
   useEffect(() => {
     drop.value = 0;
-    drop.value = withDelay(80, withSpring(1, { damping: 11, stiffness: 120, mass: 0.9 }));
-  }, [uri, drop]);
+    drop.value = withDelay(delay, withSpring(1, { damping: 11, stiffness: 120, mass: 0.9 }));
+  }, [uri, drop, delay]);
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, drop.value * 1.6),
-    transform: [{ translateY: (1 - drop.value) * -40 }, { scale: 1.25 - drop.value * 0.25 }, { rotate: `${-12 + drop.value * 15}deg` }],
+    transform: [{ translateY: (1 - drop.value) * -40 }, { scale: 1.25 - drop.value * 0.25 }, { rotate: `${tilt - 15 + drop.value * 15}deg` }],
   }));
   const caption = parseDay(day).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   return (
-    <Animated.View style={[styles.polaroidWrap, style]}>
+    <Animated.View style={[inStack ? null : styles.polaroidWrap, style]}>
       <Pressable onPress={onPress} disabled={!onPress} accessibilityLabel="Photo of the day">
         <View style={[styles.polaroid, { width: size }]}>
           <Image source={{ uri }} style={{ width: size - 20, height: (size - 20) * 1.1, borderRadius: 2 }} contentFit="cover" transition={200} />
-          <Text style={styles.caption}>{caption}</Text>
+          <Text style={[styles.caption, size < 180 && { fontSize: 16 }]}>{caption}</Text>
         </View>
-        <View style={styles.tape} />
+        <View style={[styles.tape, size < 180 && { width: 64, height: 20 }]} />
       </Pressable>
     </Animated.View>
+  );
+}
+
+/** One photo → a big polaroid; several → a little fanned pile (up to 3 shown, then "+N"). */
+export function PolaroidStack({ uris, day, onPress }: { uris: string[]; day: DayKey; onPress?: () => void }) {
+  if (uris.length === 1) return <Polaroid uri={uris[0]} day={day} onPress={onPress} />;
+  const shown = uris.slice(0, 3);
+  const more = uris.length - shown.length;
+  const tilts = [-7, 5, -2];
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={styles.stack} accessibilityLabel={`${uris.length} photos of the day`}>
+      {shown.map((u, i) => (
+        <View key={u} style={{ marginLeft: i ? -40 : 0, marginTop: i === 1 ? 14 : 0, zIndex: i }}>
+          <Polaroid uri={u} day={day} size={shown.length === 2 ? 156 : 126} tilt={tilts[i]} delay={80 + i * 110} inStack />
+        </View>
+      ))}
+      {more > 0 ? (
+        <View style={styles.more}>
+          <Text style={styles.moreTxt}>+{more}</Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -206,6 +250,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
     outlineStyle: 'none' as never,
   },
+  stack: { flexDirection: 'row', alignSelf: 'center', alignItems: 'flex-start', marginTop: 22, marginBottom: 4 },
+  more: { position: 'absolute', right: 4, bottom: 10, zIndex: 10, minWidth: 40, height: 40, borderRadius: 20, paddingHorizontal: 8, backgroundColor: PAPER.ink, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-6deg' }] },
+  moreTxt: { fontFamily: F.handBold, fontSize: 20, color: '#FBF4E6' },
   polaroidWrap: { alignSelf: 'flex-end', marginTop: 18, marginRight: 4 },
   polaroid: {
     backgroundColor: '#FFFFFF',

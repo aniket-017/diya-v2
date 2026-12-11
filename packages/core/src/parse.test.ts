@@ -26,4 +26,14 @@ r = parsePlanText('gym at 7 and emails at 10');
 assert.deepEqual(r.map((x) => `${x.title}@${x.startMinute}`), ['Gym@420', 'Emails@600']);
 r = parsePlanText('call mom and dad in the evening');
 assert.equal(r.length, 1, 'one time → keep "mom and dad" together');
+// messy speech from a real phone: "a.m,," / "at, 2:00 p.m." / "in the evening" on its own / "for 2 hour" split off / doubled words
+r = parsePlanText('I want to the go to the gym at 7:00 a.m,, there is an meeting with my boss at, 2:00 p.m. for 3 hours, then in the evening, I need to go for a jogging, shopping shopping, for 2 hour');
+assert.deepEqual(
+  r.map((x) => `${x.title}@${x.startMinute}/${x.durationMin}`),
+  ['Go to the gym@420/60', 'Meeting with my boss@840/180', 'Go for a jogging@1080/60', 'Shopping@1140/120'],
+);
+r = parsePlanText('in the evening call mom at 7 and study at 8');
+assert.deepEqual(r.map((x) => x.startMinute), [19 * 60, 20 * 60], '"evening" makes 7 and 8 pm');
+r = parsePlanText('Standup at 10 a.m. for half an hour. Lunch with Riya at 1 p.m.');
+assert.deepEqual(r.map((x) => `${x.title}@${x.startMinute}/${x.durationMin}`), ['Standup@600/30', 'Lunch with Riya@780/60']);
 console.log('parse tests passed');

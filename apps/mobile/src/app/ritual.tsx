@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInRight } from 'react-native-reanimated';
-import { activeGoals, addDays, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
+import { activeGoals, addDays, MAX_PHOTOS, MAX_TASKS, MAX_TOP, minuteLabel, type EntryTag, type Mood, type ParsedTask } from '@diya/core';
 
 import { MoodPicker } from '@/components/mood-picker';
 import { DiaryPage, WritingSparks } from '@/components/diary-page';
@@ -22,7 +22,8 @@ import { ActivityIndicator } from 'react-native';
 import { useToday } from '@/lib/derived';
 import { img, moodImg } from '@/lib/assets';
 import { haptic, scheduleTaskAlerts } from '@/lib/device';
-import { deletePhoto, pickPhoto } from '@/lib/photos';
+import { deletePhoto } from '@/lib/photos';
+import { addPhotosFlow, PhotoStrip } from '@/components/photo-strip';
 import { promptOfDay } from '@/lib/prompts';
 import { useStore, type PlanInput } from '@/lib/store';
 import { C, F, MAX_W } from '@/theme';
@@ -61,23 +62,14 @@ export default function Ritual() {
   const [partial, setPartial] = useState('');
   const words = (text.trim().match(/\S+/g) ?? []).length;
   const [tidying, setTidying] = useState(false);
-  const [photo, setPhoto] = useState<string | undefined>();
+  const [photos, setPhotos] = useState<string[]>([]);
 
-  const addPhoto = () => {
-    const go = async (src: 'camera' | 'library') => {
-      const uri = await pickPhoto(src);
-      if (uri) {
-        haptic.success();
-        if (photo) deletePhoto(photo);
-        setPhoto(uri);
-      }
-    };
-    if (Platform.OS === 'web') return go('library');
-    Alert.alert('Photo of today', 'It stays on your phone, with tonight’s line.', [
-      { text: 'Take a photo', onPress: () => go('camera') },
-      { text: 'Choose from gallery', onPress: () => go('library') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const addPhoto = async () => {
+    const got = await addPhotosFlow(MAX_PHOTOS - photos.length);
+    if (got.length) {
+      haptic.success();
+      setPhotos((p) => [...p, ...got].slice(0, MAX_PHOTOS));
+    }
   };
 
   const voiceLang = useStore((s) => s.voiceLang) ?? deviceVoiceLang();
@@ -129,7 +121,7 @@ export default function Ritual() {
   const finish = async () => {
     haptic.success();
     const filled = plan.filter((p) => p.title.trim());
-    completeRitual({ text, mood: mood!, tags, plan: filled, photo });
+    completeRitual({ text, mood: mood!, tags, plan: filled, photos });
     if (taskAlerts) scheduleTaskAlerts(filled.map((p) => ({ title: p.title, day: addDays(t.today, 1), startMinute: p.startMinute, durationMin: p.durationMin }))).catch(() => {});
     router.replace({ pathname: '/lit', params: params.app ? { app: params.app } : {} });
   };
@@ -181,7 +173,7 @@ export default function Ritual() {
                   mood={mood}
                   text={text}
                   partial={partial}
-                  photo={photo}
+                  photos={photos}
                   editable
                   onChangeText={setText}
                   placeholder={lastQuestion ?? promptOfDay()}
@@ -203,24 +195,22 @@ export default function Ritual() {
                     <T style={styles.tidyTxt}>Tidy</T>
                   </Pressable>
                 ) : null}
-                <Pressable onPress={addPhoto} style={styles.camBtn} accessibilityLabel={photo ? 'Change photo' : 'Add a photo of today'}>
-                  <Ionicons name={photo ? 'images' : 'camera'} size={19} color={C.flame} />
+                <Pressable onPress={addPhoto} style={styles.camBtn} accessibilityLabel="Add photos of today">
+                  <Ionicons name={photos.length ? 'images' : 'camera'} size={19} color={C.flame} />
                 </Pressable>
                 <VoiceButton onText={appendSpoken} onPartial={setPartial} size={42} />
               </View>
-              {photo ? (
-                <Pressable
-                  onPress={() => {
-                    deletePhoto(photo);
-                    setPhoto(undefined);
-                  }}
-                  hitSlop={8}
-                  style={{ alignSelf: 'flex-end', marginTop: 4 }}
-                >
-                  <T v="caption" style={{ fontSize: 12 }}>
-                    Remove photo
-                  </T>
-                </Pressable>
+              {photos.length ? (
+                <View style={{ marginTop: 10 }}>
+                  <PhotoStrip
+                    photos={photos}
+                    onAdd={(u) => setPhotos((p) => [...p, ...u].slice(0, MAX_PHOTOS))}
+                    onRemove={(u) => {
+                      deletePhoto(u);
+                      setPhotos((p) => p.filter((x) => x !== u));
+                    }}
+                  />
+                </View>
               ) : null}
               <View style={styles.tags}>
                 {TAGS.map((tg) => {

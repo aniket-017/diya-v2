@@ -2,54 +2,39 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { byTime, dayKey, minuteLabel, monthGrid, parseDay, type DayKey } from '@diya/core';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { byTime, dayKey, entryPhotos, minuteLabel, monthGrid, parseDay, type DayKey } from '@diya/core';
 
 import { Card, Screen, T } from '@/components/ui';
 import { moodImg } from '@/lib/assets';
 import { DiaryPage } from '@/components/diary-page';
 import { haptic } from '@/lib/device';
-import { deletePhoto, pickPhoto } from '@/lib/photos';
+import { deletePhoto } from '@/lib/photos';
+import { PhotoStrip } from '@/components/photo-strip';
 import { useToday } from '@/lib/derived';
 import { useStore } from '@/lib/store';
-import { C, F, moodMeta } from '@/theme';
+import { C, F, MAX_W, moodMeta } from '@/theme';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export default function Calendar() {
   const entries = useStore((s) => s.entries);
   const tasks = useStore((s) => s.tasks);
-  const setEntryPhoto = useStore((s) => s.setEntryPhoto);
+  const addEntryPhotos = useStore((s) => s.addEntryPhotos);
+  const removeEntryPhoto = useStore((s) => s.removeEntryPhoto);
   const t = useToday();
   const [view, setView] = useState<'calendar' | 'moments'>('calendar');
-  const moments = useMemo(() => entries.filter((e) => e.photo).sort((a, b) => (a.day < b.day ? 1 : -1)), [entries]);
-  const photoFor = (entryId: string, old?: string) => {
-    const go = async (src: 'camera' | 'library') => {
-      const uri = await pickPhoto(src);
-      if (!uri) return;
-      haptic.success();
-      deletePhoto(old);
-      setEntryPhoto(entryId, uri);
-    };
-    if (Platform.OS === 'web') return go('library');
-    Alert.alert(old ? 'Change photo' : 'Add a photo', 'Photos stay on this phone.', [
-      { text: 'Take a photo', onPress: () => go('camera') },
-      { text: 'Choose from gallery', onPress: () => go('library') },
-      ...(old
-        ? [
-            {
-              text: 'Remove photo',
-              style: 'destructive' as const,
-              onPress: () => {
-                deletePhoto(old);
-                setEntryPhoto(entryId, undefined);
-              },
-            },
-          ]
-        : []),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
-  };
+  // every photo is its own moment, newest day first
+  const moments = useMemo(
+    () =>
+      entries
+        .flatMap((e) => entryPhotos(e).map((uri, i) => ({ e, uri, key: `${e.id}-${i}` })))
+        .sort((a, b) => (a.e.day < b.e.day ? 1 : a.e.day > b.e.day ? -1 : 0)),
+    [entries],
+  );
+  // explicit tile size: percentage widths can collapse to 0 inside a scroll view on Android
+  const { width: winW } = useWindowDimensions();
+  const tileW = Math.floor((Math.min(winW, MAX_W) - 40 - 12) / 3);
   const openDay = (d: DayKey) => {
     const dt = parseDay(d);
     setYm({ y: dt.getFullYear(), m: dt.getMonth() });
@@ -82,7 +67,7 @@ export default function Calendar() {
       <T v="display">Your days</T>
       <T v="caption" style={{ marginTop: 4 }}>
         {t.totalDays} {t.totalDays === 1 ? 'night' : 'nights'} lit so far
-        {moments.length ? ` · ${moments.length} ${moments.length === 1 ? 'moment' : 'moments'}` : ''}
+        {moments.length ? ` · ${moments.length} ${moments.length === 1 ? 'photo' : 'photos'}` : ''}
       </T>
 
       <View style={styles.seg}>
@@ -104,9 +89,9 @@ export default function Calendar() {
       {view === 'moments' ? (
         moments.length ? (
           <View style={styles.wall}>
-            {moments.map((e) => (
-              <Pressable key={e.id} onPress={() => openDay(e.day)} style={styles.tile} accessibilityLabel={`Open ${e.day}`}>
-                <Image source={{ uri: e.photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            {moments.map(({ e, uri, key }) => (
+              <Pressable key={key} onPress={() => openDay(e.day)} style={[styles.tile, { width: tileW, height: Math.round(tileW * 1.25) }]} accessibilityLabel={`Open ${e.day}`}>
+                <Image source={{ uri }} style={{ width: tileW, height: Math.round(tileW * 1.25) }} contentFit="cover" transition={150} />
                 <View style={styles.tileFoot}>
                   <T style={styles.tileTxt}>{parseDay(e.day).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</T>
                 </View>
@@ -120,7 +105,7 @@ export default function Calendar() {
               Your moments live here
             </T>
             <T v="caption" style={{ textAlign: 'center', marginTop: 4, maxWidth: 260 }}>
-              Add a photo of your day during tonight’s ritual. It stays only on this phone.
+              Add photos of your day during tonight’s ritual, or on any day here. They stay only on this phone.
             </T>
           </Card>
         )
@@ -166,8 +151,8 @@ export default function Calendar() {
                     style={styles.cell}
                   >
                     <View style={[styles.day, isSel && styles.daySel, isToday && !isSel && styles.dayToday]}>
-                      {es?.[0].photo ? (
-                        <Image source={{ uri: es[0].photo }} style={styles.cellPhoto} contentFit="cover" />
+                      {es && entryPhotos(es[0]).length ? (
+                        <Image source={{ uri: entryPhotos(es[0])[0] }} style={styles.cellPhoto} contentFit="cover" />
                       ) : es ? (
                         <Image source={moodImg[es[0].mood]} style={{ width: 30, height: 30 }} contentFit="contain" />
                       ) : (
@@ -186,14 +171,18 @@ export default function Calendar() {
           {selEntries.length ? (
             selEntries.map((e) => (
               <View key={e.id} style={{ marginBottom: 14 }}>
-                <DiaryPage day={e.day} mood={e.mood} text={e.text} photo={e.photo} minLines={4} onPhotoPress={() => photoFor(e.id, e.photo)} />
+                <DiaryPage day={e.day} mood={e.mood} text={e.text} photos={entryPhotos(e)} minLines={4} />
+                <View style={{ marginTop: 12 }}>
+                  <PhotoStrip
+                    photos={entryPhotos(e)}
+                    onAdd={(u) => addEntryPhotos(e.id, u)}
+                    onRemove={(u) => {
+                      deletePhoto(u);
+                      removeEntryPhoto(e.id, u);
+                    }}
+                  />
+                </View>
                 <View style={styles.pageActions}>
-                  {!e.photo ? (
-                    <Pressable onPress={() => photoFor(e.id)} style={styles.pageBtn} hitSlop={6}>
-                      <Ionicons name="camera-outline" size={15} color={C.flame} />
-                      <T style={styles.pageBtnTxt}>Add a photo</T>
-                    </Pressable>
-                  ) : null}
                   <Pressable onPress={() => router.push({ pathname: '/print', params: { day: e.day } })} style={styles.pageBtn} hitSlop={6}>
                     <Ionicons name="print-outline" size={15} color={C.flame} />
                     <T style={styles.pageBtnTxt}>Print this page</T>
@@ -258,7 +247,7 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: C.flame },
   segTxt: { fontFamily: F.semibold, fontSize: 13, color: C.muted },
   wall: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 16 },
-  tile: { width: '32%', aspectRatio: 4 / 5, borderRadius: 14, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.05)' },
+  tile: { borderRadius: 14, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.05)' },
   tileFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 5, backgroundColor: 'rgba(17,14,36,0.55)' },
   tileTxt: { fontFamily: F.semibold, fontSize: 11.5, color: '#fff' },
 });

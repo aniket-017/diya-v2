@@ -13,8 +13,10 @@ export interface Entry {
   text: string;
   mood: Mood;
   tags: EntryTag[];
-  /** photo of the day: a file on this device only (never uploaded) */
+  /** @deprecated first photo (older diaries); use `photos` / entryPhotos() */
   photo?: string;
+  /** photos of the day: files on this device only (never uploaded) */
+  photos?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -46,3 +48,12 @@ export interface Pair {
 
 export type DiyaState = 'unlit' | 'lit' | 'dim';
 export type FlameLevel = 0 | 1 | 2 | 3;
+
+/** Most photos one day can hold. */
+export const MAX_PHOTOS = 6;
+
+/** All photos of an entry (handles diaries saved before multi-photo). */
+export function entryPhotos(e: Pick<Entry, 'photo' | 'photos'>): string[] {
+  if (e.photos?.length) return e.photos;
+  return e.photo ? [e.photo] : [];
+}

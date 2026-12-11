@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { freeSlot, goalProgress, suggestPlan, type Goal } from './goals.ts';
+import {
+  goalStepIdeas,
+  guessGoalIcon,
+  stepStatus, freeSlot, goalProgress, suggestPlan, type Goal } from './goals.ts';
 import type { Task } from './plan.ts';
 
 const today = '2026-12-10';
@@ -49,6 +52,21 @@ assert.equal(freeSlot([], 435, 30), 450);
   assert.equal(suggestPlan({ goals: [{ ...goal, doneAt: 1 }], tasks: [], today, planned: [] }).length, 0);
   assert.match(suggestPlan({ goals: [goal], tasks: [], today, planned: [] })[0].title, /Work on: Run a 10K/);
 }
+// icon guessing + offline step ideas
+assert.equal(guessGoalIcon('Run a 10K in March'), 'run');
+assert.equal(guessGoalIcon('Save ₹50,000'), 'money');
+assert.equal(guessGoalIcon('Learn Spanish'), 'talk');
+assert.equal(guessGoalIcon('Crack UPSC prelims'), 'study');
+assert.equal(guessGoalIcon('Something else'), 'target');
+const ideas = goalStepIdeas({ title: 'Run a 10K', icon: 'target' });
+assert.equal(ideas.length, 3);
+assert.ok(ideas.every((x) => x.durationMin >= 10 && x.title.length > 3));
+assert.equal(ideas[0].title, 'Easy 20-minute run', 'running ideas for a running goal');
+const more = goalStepIdeas({ title: 'Run a 10K', icon: 'run' }, ideas.map((x) => x.title));
+assert.ok(more.every((m) => !ideas.some((i) => i.title === m.title)), 'more ideas skips shown ones');
+const st = { title: 'Easy 20-minute run' };
+assert.equal(stepStatus(st, 'g1', []).state, 'new');
+assert.equal(stepStatus(st, 'g1', [{ id: 't', day: '2026-12-12', title: 'Easy 20-minute run', startMinute: 420, durationMin: 25, done: false, createdAt: 1, goalId: 'g1' } as never]).state, 'planned');
 console.log('goals tests passed');
 
 // old goals saved with an emoji still get the right icon

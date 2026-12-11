@@ -3,7 +3,7 @@
  * Request text is processed in memory and never written to the database or logs.
  */
 
-export type AiAction = 'plan' | 'tidy' | 'reply' | 'week' | 'suggest' | 'steps' | 'fix' | 'hear';
+export type AiAction = 'plan' | 'tidy' | 'reply' | 'week' | 'suggest' | 'steps' | 'fix' | 'hear' | 'shape';
 export type AiGenerate = (action: AiAction, payload: Record<string, unknown>) => Promise<unknown>;
 
 const SYSTEM = `You are Lau, the warm little diya (clay lamp) inside the Diya app: a private nightly diary and next-day planner.
@@ -19,7 +19,10 @@ export const SPECS: Record<AiAction, Spec> = {
     prompt: (p) => `Turn this spoken plan into tasks.
 Rules: one task per action; short clear titles (max 6 words, keep the user's language); times as minutes after midnight (7 pm = 1140).
 If no time is said, place tasks sensibly after ${Number(p.dayStart) || 540} without overlaps. "Morning"≈540, "afternoon"≈900, "evening"≈1080, "night"≈1260.
-Hours 1–6 without am/pm usually mean pm. Default duration 60 (calls/quick things 30). Max 12 tasks. Order by start time.
+Hours 1–6 without am/pm usually mean pm. "In the evening, X, Y" puts X and Y in the evening, one after another.
+Respect said durations ("for 3 hours" = 180, "for 2 hour" = 120). Default duration 60 (calls/quick things 30). Max 12 tasks. Order by start time.
+This text comes from speech recognition, so it can be messy: fix obvious mishearings from context ("job ping" → "Jogging", "jim" → "Gym"),
+drop filler ("I want to", "there is a", "then"), merge repeated words, and write clean titles ("Meeting with boss", not "there is an meeting with my boss").
 Spoken plan: """${String(p.text ?? '').slice(0, 2000)}"""`,
     schema: {
       type: 'object',
@@ -118,10 +121,50 @@ reason (max 10 words, why; e.g. "10K goal hasn't moved in 4 days").`,
   steps: {
     temperature: 0.6,
     prompt: (p) => `Goal: """${String(p.goal ?? '').slice(0, 200)}""" (${p.horizon === 'short' ? 'short-term' : 'long-term'}${p.targetDay ? `, target date ${String(p.targetDay).slice(0, 10)}` : ''}).
-Already done towards it: ${JSON.stringify(p.done ?? []).slice(0, 800)}
-Give 3 to 5 concrete next actions, in order. Each must fit in one planned task of 15–90 minutes and be specific
-(not "work on it"). Max 7 words each, in the language the goal is written in. Don't repeat what's already done.`,
-    schema: { type: 'object', properties: { steps: { type: 'array', items: { type: 'string' } } }, required: ['steps'] },
+${p.why ? `Why it matters to them: """${String(p.why).slice(0, 200)}"""\n` : ''}Already done towards it: ${JSON.stringify(p.done ?? []).slice(0, 800)}
+Already suggested (don't repeat): ${JSON.stringify(p.exclude ?? []).slice(0, 600)}
+Give 3 concrete next actions, easiest first, that move this goal forward this week. Each must fit one planned task of 10–90 minutes
+and be specific and doable ("Run 3 km at easy pace", not "work on fitness"). Max 7 words each, in the language the goal is written in.
+For each: minutes (realistic) and the best part of the day: morning, afternoon, evening or any.`,
+    schema: {
+      type: 'object',
+      properties: {
+        steps: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              minutes: { type: 'integer', minimum: 5, maximum: 180 },
+              part: { type: 'string', enum: ['morning', 'afternoon', 'evening', 'any'] },
+            },
+            required: ['title', 'minutes', 'part'],
+          },
+        },
+      },
+      required: ['steps'],
+    },
+  },
+  // "Make it clear": turn a vague wish into a goal you can track
+  shape: {
+    temperature: 0.4,
+    prompt: (p) => `Someone wrote (maybe by voice, maybe messy) a goal: """${String(p.text ?? '').slice(0, 300)}"""
+${p.why ? `Why: """${String(p.why).slice(0, 200)}"""\n` : ''}Today is ${String(p.today ?? '').slice(0, 10)}.
+Rewrite it as one clear, specific, measurable goal title (max 7 words, same language, keep their numbers/currency, no full stop),
+e.g. "get fit" → "Work out 3 times a week", "learn spanish" → "Hold a 5-minute Spanish chat".
+Pick a realistic deadline in days from today (7, 30, 91, 182 or 365) and the best icon from:
+target, run, strength, study, work, money, mind, heart, write, grow, talk, art.
+Also one short, warm sentence about why it could matter (max 14 words), unless they already said why.`,
+    schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        days: { type: 'integer', enum: [7, 30, 91, 182, 365] },
+        icon: { type: 'string', enum: ['target', 'run', 'strength', 'study', 'work', 'money', 'mind', 'heart', 'write', 'grow', 'talk', 'art'] },
+        why: { type: 'string' },
+      },
+      required: ['title', 'days', 'icon'],
+    },
   },
 };
 
