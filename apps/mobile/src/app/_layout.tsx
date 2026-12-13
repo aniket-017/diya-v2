@@ -90,6 +90,9 @@ export default function RootLayout() {
             <Stack.Screen name="buddy" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="invite" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="goals" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="expense" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="water" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="voice-language" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="print" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           </Stack.Protected>

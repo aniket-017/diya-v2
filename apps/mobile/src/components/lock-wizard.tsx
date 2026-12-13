@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
+import { A11yDisclosure } from '@/components/a11y-disclosure';
 import { Button, Card, T } from '@/components/ui';
 import { img } from '@/lib/assets';
 import { haptic } from '@/lib/device';
@@ -167,12 +168,23 @@ function AppsStep({ apps, onNext }: { apps: LockedApp[]; onNext: () => void }) {
 /* ───────── 2 · allow ───────── */
 function PermissionStep({ health }: { health: LockHealth }) {
   const [tried, setTried] = useState(false);
+  const [disclose, setDisclose] = useState(false);
+  const recordConsent = useStore((s) => s.setA11yConsent);
+  // Every path to Android's Accessibility page goes through the disclosure first.
   const open = () => {
     haptic.tap();
+    setDisclose(true);
+  };
+  const agree = () => {
+    haptic.tap();
+    recordConsent(Date.now());
+    setDisclose(false);
     setTried(true);
     if (native?.openLockSettings) native.openLockSettings();
     else native?.openAccessibilitySettings();
   };
+  const decline = () => setDisclose(false);
+  const disclosure = <A11yDisclosure visible={disclose} onAgree={agree} onDecline={decline} />;
 
   if (health.paused) {
     return (
@@ -184,6 +196,7 @@ function PermissionStep({ health }: { health: LockHealth }) {
           It’s still allowed, but the battery saver stopped it. Switch it off and on again, then do step 3 so it doesn’t happen again.
         </T>
         <Button title="Switch Diya Lock back on" icon={<Ionicons name="refresh" size={18} color="#2A1606" />} onPress={open} style={{ marginTop: 18 }} />
+        {disclosure}
       </Card>
     );
   }
@@ -202,11 +215,11 @@ function PermissionStep({ health }: { health: LockHealth }) {
         Let Diya keep watch at night
       </T>
       <T v="body" style={[styles.p, { textAlign: 'center' }]}>
-        Android calls this “Accessibility”. Diya uses it for one thing only: noticing when an app you picked opens.
+        Diya Lock uses Android’s Accessibility permission for one thing only: noticing when an app you picked opens.
       </T>
 
       <View style={styles.trust}>
-        <Trust icon="eye-off-outline" title="Never reads your screen" sub="Only the app’s name. Not your messages, photos or passwords." />
+        <Trust icon="eye-off-outline" title="Only the app’s name" sub="Not what you see or type: no messages, photos or passwords." />
         <Trust icon="airplane-outline" title="Stays on your phone" sub="The lock works offline and sends nothing anywhere." />
         <Trust icon="hand-left-outline" title="You’re in control" sub="Turn it off any time, plus emergency unlocks every week." />
       </View>
@@ -214,14 +227,12 @@ function PermissionStep({ health }: { health: LockHealth }) {
       <View style={styles.heads}>
         <Ionicons name="information-circle" size={18} color="#9CC7FF" />
         <T v="caption" style={styles.headsTxt}>
-          Android shows a serious-sounding warning for every app lock. That’s normal. Switch Diya Lock on and tap <T style={styles.b}>Allow</T>.
+          First you’ll see exactly what Diya uses and choose <T style={styles.b}>Agree</T> or <T style={styles.b}>No thanks</T>. If you agree, Android asks you to confirm too.
         </T>
       </View>
 
-      <Button title={tried ? 'Open it again' : 'Allow Diya Lock'} icon={<Ionicons name="lock-closed" size={18} color="#2A1606" />} onPress={open} disabled={!lockSupported && !previewLock} style={{ marginTop: 16 }} />
-      <T v="caption" style={styles.fine}>
-        Tapping means you agree to Diya using Accessibility only as described above.
-      </T>
+      <Button title={tried ? 'Open it again' : 'Continue'} icon={<Ionicons name="lock-closed" size={18} color="#2A1606" />} onPress={open} disabled={!lockSupported && !previewLock} style={{ marginTop: 16 }} />
+      {disclosure}
 
       {tried && !health.serviceOn ? (
         <Animated.View entering={FadeIn.duration(250)} style={styles.fix}>

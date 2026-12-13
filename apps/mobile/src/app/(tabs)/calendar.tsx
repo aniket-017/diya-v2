@@ -3,11 +3,14 @@ import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { byTime, dayKey, entryPhotos, minuteLabel, monthGrid, parseDay, type DayKey } from '@diya/core';
+import { byTime, dayKey, entryPhotos, minuteLabel, monthGrid, parseDay, type DayKey, type Entry, type Mood } from '@diya/core';
 
-import { Card, Screen, T } from '@/components/ui';
+import { Button, Card, Screen, T } from '@/components/ui';
 import { moodImg } from '@/lib/assets';
+import { DayNotes } from '@/components/day-notes';
 import { DiaryPage } from '@/components/diary-page';
+import { MoodPicker } from '@/components/mood-picker';
+import { VoiceButton } from '@/components/voice-button';
 import { haptic } from '@/lib/device';
 import { deletePhoto } from '@/lib/photos';
 import { PhotoStrip } from '@/components/photo-strip';
@@ -20,8 +23,6 @@ const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 export default function Calendar() {
   const entries = useStore((s) => s.entries);
   const tasks = useStore((s) => s.tasks);
-  const addEntryPhotos = useStore((s) => s.addEntryPhotos);
-  const removeEntryPhoto = useStore((s) => s.removeEntryPhoto);
   const t = useToday();
   const [view, setView] = useState<'calendar' | 'moments'>('calendar');
   // every photo is its own moment, newest day first
@@ -168,33 +169,10 @@ export default function Calendar() {
           <T v="label" style={{ marginTop: 24, marginBottom: 10 }}>
             {parseDay(sel).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}
           </T>
-          {selEntries.length ? (
-            selEntries.map((e) => (
-              <View key={e.id} style={{ marginBottom: 14 }}>
-                <DiaryPage day={e.day} mood={e.mood} text={e.text} photos={entryPhotos(e)} minLines={4} />
-                <View style={{ marginTop: 12 }}>
-                  <PhotoStrip
-                    photos={entryPhotos(e)}
-                    onAdd={(u) => addEntryPhotos(e.id, u)}
-                    onRemove={(u) => {
-                      deletePhoto(u);
-                      removeEntryPhoto(e.id, u);
-                    }}
-                  />
-                </View>
-                <View style={styles.pageActions}>
-                  <Pressable onPress={() => router.push({ pathname: '/print', params: { day: e.day } })} style={styles.pageBtn} hitSlop={6}>
-                    <Ionicons name="print-outline" size={15} color={C.flame} />
-                    <T style={styles.pageBtnTxt}>Print this page</T>
-                  </Pressable>
-                </View>
-              </View>
-            ))
-          ) : (
-            <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
-              <T v="caption">{sel > t.today ? 'This day hasn’t come yet.' : 'No line on this day.'}</T>
-            </Card>
-          )}
+          <PageEditor key={sel} day={sel} today={t.today} entry={selEntries[0]} />
+          <View style={{ marginTop: 4, marginBottom: 14 }}>
+            <DayNotes day={sel} emptyHint={false} />
+          </View>
           {selTasks.length ? (
             <Card style={{ marginTop: 2 }}>
               <T v="label" style={{ marginBottom: 6 }}>
@@ -227,7 +205,108 @@ export default function Calendar() {
   );
 }
 
+/** A day's diary page: read it, or tap Edit to change the words and mood (any past day, even a missed one). */
+function PageEditor({ day, today, entry }: { day: DayKey; today: DayKey; entry?: Entry }) {
+  const saveEntry = useStore((s) => s.saveEntry);
+  const addEntryPhotos = useStore((s) => s.addEntryPhotos);
+  const removeEntryPhoto = useStore((s) => s.removeEntryPhoto);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(entry?.text ?? '');
+  const [mood, setMood] = useState<Mood | null>(entry?.mood ?? null);
+  const [partial, setPartial] = useState('');
+  const future = day > today;
+
+  if (future) {
+    return (
+      <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
+        <T v="caption">This day hasn’t come yet.</T>
+      </Card>
+    );
+  }
+  if (editing || !entry) {
+    if (!editing && !entry) {
+      return (
+        <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
+          <T v="body" style={{ color: C.muted, textAlign: 'center' }}>
+            {day === today ? 'Today’s page is still blank.' : 'No page for this day yet.'}
+          </T>
+          <Button
+            kind="soft"
+            title={day === today ? 'Write today’s page' : 'Write this page now'}
+            icon={<Ionicons name="create-outline" size={18} color={C.text} />}
+            onPress={() => setEditing(true)}
+            style={{ marginTop: 14, alignSelf: 'stretch' }}
+          />
+        </Card>
+      );
+    }
+    const save = () => {
+      haptic.success();
+      saveEntry(day, { text, mood: mood ?? 3 });
+      setEditing(false);
+    };
+    return (
+      <View style={{ marginBottom: 14 }}>
+        <MoodPicker value={mood} onChange={setMood} />
+        <View style={{ marginTop: 12 }}>
+          <DiaryPage day={day} mood={mood} text={text} photos={entry ? entryPhotos(entry) : []} editable onChangeText={setText} partial={partial} placeholder="What happened? How did it feel?" minLines={6} />
+        </View>
+        <View style={styles.editBar}>
+          <VoiceButton size={44} onPartial={setPartial} onText={(said) => setText((v) => (v.trim() ? `${v.trim()} ${said}` : said))} />
+          <View style={{ flex: 1 }} />
+          <Button
+            kind="ghost"
+            title="Cancel"
+            onPress={() => {
+              setText(entry?.text ?? '');
+              setMood(entry?.mood ?? null);
+              setEditing(false);
+            }}
+            style={{ paddingHorizontal: 18 }}
+          />
+          <Button title="Save page" disabled={!text.trim()} onPress={save} style={{ paddingHorizontal: 22 }} />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ marginBottom: 14 }}>
+      <DiaryPage day={entry.day} mood={entry.mood} text={entry.text} photos={entryPhotos(entry)} minLines={4} />
+      <View style={{ marginTop: 12 }}>
+        <PhotoStrip
+          photos={entryPhotos(entry)}
+          onAdd={(u) => addEntryPhotos(entry.id, u)}
+          onRemove={(u) => {
+            deletePhoto(u);
+            removeEntryPhoto(entry.id, u);
+          }}
+        />
+      </View>
+      <View style={styles.pageActions}>
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            setText(entry.text);
+            setMood(entry.mood);
+            setEditing(true);
+          }}
+          style={styles.pageBtn}
+          hitSlop={6}
+        >
+          <Ionicons name="create-outline" size={15} color={C.flame} />
+          <T style={styles.pageBtnTxt}>Edit page</T>
+        </Pressable>
+        <Pressable onPress={() => router.push({ pathname: '/print', params: { day: entry.day } })} style={styles.pageBtn} hitSlop={6}>
+          <Ionicons name="print-outline" size={15} color={C.flame} />
+          <T style={styles.pageBtnTxt}>Print</T>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  editBar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingHorizontal: 4 },
   nav: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },

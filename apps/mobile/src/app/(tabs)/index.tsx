@@ -6,7 +6,10 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { greeting, minuteLabel, parseDay } from '@diya/core';
 
 import { Diya } from '@/components/diya';
+import { DayNotes, QuickBar } from '@/components/day-notes';
 import { GoalStrip } from '@/components/goal-strip';
+import { NotifyCard } from '@/components/notify-card';
+import { WaterCard } from '@/components/water-card';
 import { LockNudge } from '@/components/lock-nudge';
 import { LockProgress, LockSteps } from '@/components/lock-steps';
 import { DayTimeline } from '@/components/timeline';
@@ -99,6 +102,25 @@ export default function Today() {
         </Pressable>
       )}
 
+      <QuickBar />
+
+      <View style={{ marginTop: 12, gap: 12 }}>
+        <NotifyCard />
+        <WaterCard day={t.today} />
+      </View>
+
+      {/* Today's page: what you jotted during the day */}
+      <View style={styles.sectionHead}>
+        <T v="title" style={{ fontSize: 22 }}>
+          Today’s page
+        </T>
+        <Pressable onPress={() => router.push('/calendar')} style={styles.edit} accessibilityLabel="Open your diary">
+          <Ionicons name="book-outline" size={15} color={C.flame} />
+          <T style={styles.editTxt}>Diary</T>
+        </Pressable>
+      </View>
+      <DayNotes day={t.today} />
+
       {/* Today's plan */}
       <View style={styles.sectionHead}>
         <T v="title" style={{ fontSize: 22 }}>
@@ -163,6 +185,20 @@ export default function Today() {
           />
         </Card>
       )}
+
+      <Pressable onPress={() => router.push({ pathname: '/plan', params: { which: 'tomorrow' } })} style={styles.tomorrow} accessibilityLabel="Plan or edit tomorrow">
+        <View style={styles.tmIcon}>
+          <Ionicons name="moon" size={16} color={C.flame} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <T style={{ fontFamily: F.semibold, fontSize: 14.5, color: C.text }}>Tomorrow</T>
+          <T v="caption" style={{ fontSize: 12.5, marginTop: 1 }} numberOfLines={1}>
+            {t.tomorrowPlan.length ? `${t.tomorrowPlan.length} planned · first: ${t.tomorrowPlan[0].title} at ${minuteLabel(t.tomorrowPlan[0].startMinute)}` : 'Nothing planned yet. Add something now'}
+          </T>
+        </View>
+        <T style={styles.editTxt}>{t.tomorrowPlan.length ? 'Edit' : 'Plan'}</T>
+        <Ionicons name="chevron-forward" size={16} color={C.flame} />
+      </Pressable>
 
       <View style={{ marginTop: 28 }}>
         <GoalStrip today={t.today} />
@@ -238,6 +274,8 @@ const LINES_UNLIT = [
 const LINES_LIT = ['Proud of you.', 'Tomorrow’s already decided. Sleep well.', 'That glow? You did that. 🔥', 'See you tomorrow night.', 'You showed up again.'];
 
 const styles = StyleSheet.create({
+  tomorrow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, padding: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  tmIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,178,44,0.12)', alignItems: 'center', justifyContent: 'center' },
   lockCard: { marginTop: 22, borderWidth: 1, borderColor: 'rgba(255,178,44,0.3)' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.14)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.3)' },

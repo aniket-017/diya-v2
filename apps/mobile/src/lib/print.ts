@@ -5,9 +5,10 @@ import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import { byTime, entryPhotos, minuteLabel, moodMeta, parseDay, type DayKey, type Entry, type Mood, type Task } from '@diya/core';
+import { byTime, entryPhotos, minuteLabel, moodMeta, sumAmount, parseDay, type DayKey, type Entry, type Mood, type Task } from '@diya/core';
 
 import { img, moodImg } from './assets';
+import { formatMoney } from './money';
 import { useStore } from './store';
 
 /**
@@ -100,6 +101,8 @@ export async function buildDiaryHtml(o: PrintOptions): Promise<{ html: string; p
     }
     const cap = esc(fmt(day, { day: 'numeric', month: 'short' }));
     const plan = o.plans ? [...(tasksByDay.get(day) ?? [])].sort(byTime) : [];
+    const jots = s.notes.filter((n) => n.day === day).sort((a, b) => a.createdAt - b.createdAt);
+    const spent = sumAmount(s.expenses.filter((x) => x.day === day));
     pages.push(`
 <section class="page">
   <div class="holes"><i></i><i></i><i></i></div>
@@ -117,6 +120,14 @@ export async function buildDiaryHtml(o: PrintOptions): Promise<{ html: string; p
             .join('')}</div>`
         : ''
   }
+  ${
+    jots.length
+      ? `<div class="plan"><h4>Through the day</h4>${jots
+          .map((n) => `<div class="task ${n.done ? 'done' : ''}"><b>${n.kind === 'reminder' ? (n.done ? '✓' : '⏰') : '•'}</b>${esc(n.text)}</div>`)
+          .join('')}</div>`
+      : ''
+  }
+  ${spent ? `<div class="spent">Spent ${esc(formatMoney(spent))}</div>` : ''}
   ${
     plan.length
       ? `<div class="plan"><h4>The plan</h4>${plan
@@ -172,6 +183,7 @@ export async function buildDiaryHtml(o: PrintOptions): Promise<{ html: string; p
   .polaroid.small figcaption { font-size: 11pt; }
   .tape { position: absolute; top: -4mm; left: 50%; width: 24mm; height: 7mm; margin-left: -12mm; background: rgba(255,214,140,.75); transform: rotate(-6deg); }
   .plan { clear: both; margin-top: 6mm; padding-top: 3mm; border-top: .4mm dashed rgba(120,96,160,.35); font-size: 16pt; }
+  .spent { clear: both; margin-top: 3mm; font-size: 14pt; color: #6B5F8E; }
   .plan h4 { font-size: 15pt; font-weight: 700; margin-bottom: 1mm; color: #6B5F8E; }
   .task { line-height: 7.5mm; }
   .task b { display: inline-block; width: 6mm; color: #C8643B; }

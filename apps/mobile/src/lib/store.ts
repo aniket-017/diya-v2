@@ -5,12 +5,16 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   addDays,
   dayKey,
+  DEFAULT_WATER,
   EMERGENCY_MINUTES,
   entryPhotos,
   MAX_PHOTOS,
   ritualDay,
   type DayKey,
   type Entry,
+  type Expense,
+  type ExpenseCategory,
+  type Note,
   type EntryTag,
   type Goal,
   type GoalHorizon,
@@ -18,6 +22,8 @@ import {
   type Mood,
   type Pair,
   type Task,
+  type WaterLog,
+  type WaterSettings,
 } from '@diya/core';
 
 import { api } from './api';
@@ -92,6 +98,35 @@ interface State {
   makerBatteryOk: boolean;
   /** "Later" on the update popup: hidden for this build until `until` */
   updateSnooze: { build: number; until: number } | null;
+  /** thoughts & reminders jotted during the day */
+  notes: Note[];
+  expenses: Expense[];
+  /** ISO currency code; null = from the phone's region */
+  currency: string | null;
+  /** monthly spending budget (0 = none) */
+  budget: number;
+  water: WaterSettings;
+  /** day → times each glass was logged */
+  waterLog: WaterLog;
+  /** "Not now" on the turn-on-notifications card */
+  notifySnooze: { until: number; count: number };
+  drinkWater: (day: DayKey) => void;
+  undoWater: (day: DayKey) => void;
+  setWater: (patch: Partial<WaterSettings>) => void;
+  snoozeNotifyCard: () => void;
+  /** when the user tapped "Agree" on the Accessibility disclosure (0 = never) */
+  a11yConsentAt: number;
+  setA11yConsent: (at: number) => void;
+  addNote: (n: { text: string; day: DayKey; kind?: Note['kind']; remindMinute?: number }) => Note;
+  updateNote: (id: string, patch: Partial<Omit<Note, 'id' | 'createdAt'>>) => void;
+  deleteNote: (id: string) => void;
+  addExpense: (x: { amount: number; category: ExpenseCategory; note: string; day: DayKey }) => Expense;
+  updateExpense: (id: string, patch: Partial<Omit<Expense, 'id' | 'createdAt'>>) => void;
+  deleteExpense: (id: string) => void;
+  setCurrency: (c: string | null) => void;
+  setBudget: (n: number) => void;
+  /** write or change the diary page of any day (past days too) */
+  saveEntry: (day: DayKey, patch: { text?: string; mood?: Mood }) => void;
   setUpdateSnooze: (v: { build: number; until: number } | null) => void;
   setMakerBatteryOk: (v: boolean) => void;
   setVoiceCloudOk: (v: boolean) => void;
@@ -132,6 +167,27 @@ interface State {
   reset: () => void;
 }
 
+/** A believable week of spending for the sample diary. */
+function sampleExpenses(t: DayKey): Expense[] {
+  const rows: [number, number, ExpenseCategory, string][] = [
+    [0, 40, 'food', 'Chai'],
+    [0, 180, 'transport', 'Auto to office'],
+    [0, 320, 'food', 'Lunch with Riya'],
+    [-1, 1240, 'bills', 'Electricity bill'],
+    [-1, 60, 'food', 'Coffee'],
+    [-2, 899, 'shopping', 'Running shoes sale'],
+    [-2, 150, 'transport', 'Metro card top-up'],
+    [-3, 450, 'fun', 'Movie'],
+    [-4, 230, 'food', 'Groceries'],
+    [-5, 299, 'learning', 'Book'],
+    [-6, 120, 'health', 'Medicines'],
+  ];
+  return rows.map(([d, amount, category, note], i) => {
+    const ts = Date.now() + d * 86400000 - i * 60000;
+    return { id: Math.random().toString(36).slice(2) + i, day: addDays(t, d), amount, category, note, createdAt: ts, updatedAt: ts };
+  });
+}
+
 export const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 const initial = {
@@ -140,7 +196,8 @@ const initial = {
   appLock: false,
   reminder: { hour: 21, minute: 45 } as Reminder | null,
   taskAlerts: true,
-  aiEnabled: false,
+  // AI assist is on by default (can be switched off in Me)
+  aiEnabled: true,
   replies: {} as Record<DayKey, { reply: string; question: string }>,
   entries: [] as Entry[],
   tasks: [] as Task[],
@@ -159,6 +216,14 @@ const initial = {
   voiceCloudOk: false,
   makerBatteryOk: false,
   updateSnooze: null as { build: number; until: number } | null,
+  notes: [] as Note[],
+  expenses: [] as Expense[],
+  currency: null as string | null,
+  budget: 0,
+  water: DEFAULT_WATER,
+  waterLog: {} as WaterLog,
+  notifySnooze: { until: 0, count: 0 },
+  a11yConsentAt: 0,
 };
 
 export const useStore = create<State>()(
@@ -181,6 +246,60 @@ export const useStore = create<State>()(
         return e;
       },
       deleteEntry: (id) => set({ entries: get().entries.filter((e) => e.id !== id) }),
+      saveEntry: (day, patch) => {
+        const now = Date.now();
+        const ex = get().entries.find((e) => e.day === day);
+        if (ex) {
+          set({ entries: get().entries.map((e) => (e.id === ex.id ? { ...e, ...(patch.text !== undefined ? { text: patch.text.trim() } : {}), ...(patch.mood ? { mood: patch.mood } : {}), updatedAt: now } : e)) });
+        } else {
+          const e: Entry = { id: uid(), day, text: (patch.text ?? '').trim(), mood: patch.mood ?? 3, tags: [], createdAt: now, updatedAt: now };
+          set({ entries: [e, ...get().entries] });
+        }
+      },
+      addNote: ({ text, day, kind = 'note', remindMinute }) => {
+        const now = Date.now();
+        const n: Note = { id: uid(), day, text: text.trim().slice(0, 500), kind, ...(remindMinute !== undefined ? { remindMinute } : {}), createdAt: now, updatedAt: now };
+        set({ notes: [...get().notes, n] });
+        return n;
+      },
+      updateNote: (id, patch) => set({ notes: get().notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n)) }),
+      deleteNote: (id) => set({ notes: get().notes.filter((n) => n.id !== id) }),
+      addExpense: ({ amount, category, note, day }) => {
+        const now = Date.now();
+        const x: Expense = { id: uid(), day, amount: Math.round(amount * 100) / 100, category, note: note.trim().slice(0, 60), createdAt: now, updatedAt: now };
+        set({ expenses: [...get().expenses, x] });
+        return x;
+      },
+      updateExpense: (id, patch) => set({ expenses: get().expenses.map((x) => (x.id === id ? { ...x, ...patch, updatedAt: Date.now() } : x)) }),
+      deleteExpense: (id) => set({ expenses: get().expenses.filter((x) => x.id !== id) }),
+      setCurrency: (currency) => set({ currency }),
+      setBudget: (budget) => set({ budget: Math.max(0, Math.round(budget)) }),
+      drinkWater: (day) => {
+        const log = get().waterLog;
+        // keep ~2 months
+        const keep = Object.keys(log).sort().slice(-60);
+        const next: WaterLog = {};
+        keep.forEach((k) => (next[k] = log[k]));
+        next[day] = [...(log[day] ?? []), Date.now()].slice(-40);
+        set({ waterLog: next });
+      },
+      undoWater: (day) => {
+        const log = get().waterLog;
+        if (!log[day]?.length) return;
+        set({ waterLog: { ...log, [day]: log[day].slice(0, -1) } });
+      },
+      setWater: (patch) => {
+        const w = { ...get().water, ...patch };
+        w.goal = Math.min(20, Math.max(1, Math.round(w.goal)));
+        if (w.to < w.from) w.to = w.from;
+        set({ water: w });
+      },
+      setA11yConsent: (a11yConsentAt) => set({ a11yConsentAt }),
+      snoozeNotifyCard: () => {
+        const n = get().notifySnooze.count + 1;
+        // 3 days, then 3 days, then 10 days from the third "Not now"
+        set({ notifySnooze: { count: n, until: Date.now() + (n >= 3 ? 10 : 3) * 86400000 } });
+      },
 
       toggleTask: (id) =>
         set({
@@ -192,7 +311,19 @@ export const useStore = create<State>()(
         const rd = ritualDay(new Date(), s.lock.dayStartMinute);
         const tomorrow = addDays(rd, 1);
         const now = Date.now();
-        const entry: Entry = { id: uid(), day: rd, text: text.trim(), mood, tags, ...(photos?.length ? { photos: photos.slice(0, MAX_PHOTOS) } : {}), createdAt: now, updatedAt: now };
+        // a page already written earlier today (or on a re-light) is updated, not duplicated
+        const prev = s.entries.find((e) => e.day === rd);
+        const allPhotos = [...(prev ? entryPhotos(prev) : []), ...(photos ?? [])].filter((u, i, a) => a.indexOf(u) === i).slice(0, MAX_PHOTOS);
+        const entry: Entry = {
+          id: prev?.id ?? uid(),
+          day: rd,
+          text: text.trim(),
+          mood,
+          tags,
+          ...(allPhotos.length ? { photos: allPhotos } : {}),
+          createdAt: prev?.createdAt ?? now,
+          updatedAt: now,
+        };
         const newTasks: Task[] = plan
           .filter((p) => p.title.trim())
           .map((p) => ({
@@ -207,7 +338,7 @@ export const useStore = create<State>()(
             createdAt: now,
           }));
         set({
-          entries: [entry, ...s.entries],
+          entries: [entry, ...s.entries.filter((e) => e.id !== entry.id)],
           tasks: [...s.tasks.filter((t) => t.day !== tomorrow), ...newTasks],
           ritualDays: s.ritualDays.includes(rd) ? s.ritualDays : [...s.ritualDays, rd],
         });
@@ -374,6 +505,15 @@ export const useStore = create<State>()(
           ritualDays: [...new Set([...s.ritualDays, ...ritualDays])],
           goals: sampleGoals,
           demo: true,
+          expenses: s.expenses.length ? s.expenses : sampleExpenses(t),
+          notes: s.notes.length
+            ? s.notes
+            : [
+                { id: uid(), day: t, text: 'Idea: send the client a 1-page summary first', kind: 'note', createdAt: Date.now() - 4 * 3600000, updatedAt: Date.now() - 4 * 3600000 },
+                { id: uid(), day: t, text: 'Pay electricity bill', kind: 'reminder', remindMinute: 18 * 60, createdAt: Date.now() - 2 * 3600000, updatedAt: Date.now() - 2 * 3600000 },
+              ],
+          budget: s.budget || 20000,
+          waterLog: s.waterLog[t]?.length ? s.waterLog : { ...s.waterLog, [t]: [3, 2.2, 1].map((h) => Date.now() - h * 3600000) },
         });
       },
       reset: () => set({ ...initial }),
@@ -381,7 +521,7 @@ export const useStore = create<State>()(
     {
       name: 'diya-store-v2',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang, lockNudgeAt, voiceCloudOk, makerBatteryOk, updateSnooze }) => ({
+      partialize: ({ name, onboarded, appLock, reminder, taskAlerts, aiEnabled, replies, entries, tasks, ritualDays, morningAck, lock, emergencyUses, bypassUntil, pair, inviteCode, demo, goals, voiceLang, lockNudgeAt, voiceCloudOk, makerBatteryOk, updateSnooze, notes, expenses, currency, budget, water, waterLog, notifySnooze, a11yConsentAt }) => ({
         name,
         onboarded,
         appLock,
@@ -405,7 +545,22 @@ export const useStore = create<State>()(
         voiceCloudOk,
         makerBatteryOk,
         updateSnooze,
+        notes,
+        expenses,
+        currency,
+        budget,
+        water,
+        waterLog,
+        notifySnooze,
+        a11yConsentAt,
       }),
+      // v1: AI assist became on by default (Dec 2026) → switch it on once for existing diaries
+      version: 1,
+      migrate: (persisted: any, from) => {
+        const s = persisted ?? {};
+        if (from < 1) s.aiEnabled = true;
+        return s;
+      },
     },
   ),
 );

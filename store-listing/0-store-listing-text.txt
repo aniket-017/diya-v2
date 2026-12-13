@@ -1,11 +1,11 @@
-DIYA: STORE LISTING TEXT (copy and paste into Play Console)
-=============================================================
+DIYA: STORE LISTING TEXT (copy and paste into Play Console → Grow → Store presence → Main store listing)
+=====================================================================================================
 
 APP NAME (28/30)
 Diya: Diary, Planner & Focus
 
-SHORT DESCRIPTION (max 80)
-Plan tomorrow in 60 seconds. Your apps stay locked till you light your diya.
+SHORT DESCRIPTION (78/80)
+A diary that locks your scroll. Plan tomorrow in 60 seconds, then apps unlock.
 
 FULL DESCRIPTION (paste everything between the lines)
 -------------------------------------------------------------
@@ -20,48 +20,74 @@ THE 60-SECOND NIGHT RITUAL
 
 CEOs don't wake up wondering what to do. They decide the night before. Diya turns that into a tiny nightly habit.
 
+JUST SAY YOUR PLAN
+• "Gym at 7, standup at 10 for half an hour, call Mom in the evening" becomes a timed day
+• Voice typing in 25+ languages, including Indian English, Hindi and Hinglish
+• Works even with messy speech: Diya cleans it up for you
+
 DIYA LOCK: SCROLLING CAN WAIT
-• Choose which apps to pause and from what time (for example, after 10 pm)
+• Set up in 3 taps: pick apps, allow, keep awake
+• Choose which apps rest and from what time (for example, after 10 pm)
 • Finish your ritual and everything unlocks instantly
 • Each morning, a note from last night's you appears before your first scroll
 • Never trapped: 3 emergency unlocks a week, and you can turn it off anytime
 
+A DIARY PAGE FOR EVERY DAY
+• Handwritten-style pages with a mood stamp for each day
+• Missed a night? Write or edit any past page later
+• Add up to 6 photos of your day; they stay only on your phone
+• Moments: every photo and every lit night in one place
+• Print or save any page, a month or your whole diary as a PDF
+
+GOALS THAT ACTUALLY MOVE
+• Up to 3 short or long-term goals, each with a "why it matters"
+• Next steps that fit your day, with time and duration; plan them for today or tomorrow in one tap
+• See your progress dot by dot, every week
+
+JOT IT DOWN, ANYTIME
+• A thought, a reminder or an expense: type or say it, Diya sorts it
+• "Remind me to call the bank at 4" becomes a reminder
+• It all lands on today's page, ready for tonight
+
+DAILY EXPENSES
+• "Spent 250 on lunch" is logged with its category
+• Monthly budget, weekly chart and where your money went
+
+DRINK WATER, ALL DAY
+• Gentle water reminders that stop once you hit your goal
+• Log a glass in one tap, even from the notification
+
 YOUR DAY, HOUR BY HOUR
 • Every task gets a time slot, so your plan becomes a simple timeline
-• Top 3 priorities first, add more when you need them (up to 12)
-• Edit, move or tick off tasks anytime
 • Gentle nudges when a task is about to start
+• Weekly CEO report: plans done, on-time rate, best day, mood and goals
 
-SPEAK, DON'T TYPE
-• Voice typing for your diary and your plan
-• Say "gym at 7, client call at 11 for an hour" and Diya creates timed tasks
-• Understands Indian English and Hinglish
-
-A DIARY THAT WRITES BACK
-• Lau, your little lamp, replies to what you wrote and leaves a question for tomorrow
-• Weekly CEO report: plans done, on-time rate, best day and mood
-• A calendar of mood diyas: tap any day to reread your line and plan
-• Optional AI coach for weekly insights (off by default)
+AI COACH (LAU)
+• Shapes vague goals into clear ones and suggests next steps
+• Replies to what you wrote and gives weekly insights
+• On by default, off with one tap; text sent to it is processed and never stored or used for training
 
 PRIVATE BY DESIGN
 • No sign-up, no ads
-• Your diary lines and plans stay on your phone
-• AI features are optional; text sent to them is processed and not stored
+• Your diary, photos, plans and expenses stay on your phone
+• Lock Diya itself with fingerprint or PIN
 • Delete everything anytime with one tap
 
 OPTIONAL BUDDY
 Pair with one friend who sees only whether you lit your diya, never your words.
 
 ABOUT THE ACCESSIBILITY SERVICE
-Diya Lock uses Android's Accessibility service only to notice when an app you chose to lock is opened during your locked hours, and shows Diya's screen first. Diya does not read your screen content or typing, and no Accessibility data leaves your phone. You turn it on yourself and can turn it off anytime.
+Diya Lock uses Android's Accessibility service only to notice when an app you chose to lock is opened during your locked hours, and then shows Diya's screen. Diya does not read your screen content or typing, performs no actions in other apps, and no Accessibility data leaves your phone. You turn it on yourself and can turn it off anytime.
 
 Light your diya tonight. Unlock your day.
 -------------------------------------------------------------
 
 UPLOAD MAP
-• App icon ............ 1-icon-and-feature-graphic/app-icon-512.png
+• App icon ............ 1-icon-and-feature-graphic/app-icon-512.png (new white ceramic diya)
 • Feature graphic ..... 1-icon-and-feature-graphic/feature-graphic-1024x500.png
-• Phone screenshots ... 2-phone-screenshots/01–08.png (1080x1920, upload in order)
+• Phone screenshots ... 2-phone-screenshots/01–08.png (1080x1920, upload in this order)
 • 7-inch tablet ....... 3-tablet-7inch-screenshots/01–08.png
 • 10-inch tablet ...... 4-tablet-10inch-screenshots/01–08.png (1440x2560)
-• Video ............... optional, leave empty for now
+• Video ............... optional (you can use one of the Diya Shorts as a YouTube link)
+
+To replace the old images: open each section, click the bin icon on every old image, then upload the new ones.

@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 export const isWeb = Platform.OS === 'web';
@@ -11,7 +11,8 @@ export const haptic = {
 // ───────────────────────── notifications ─────────────────────────
 // Channels (Android shows these names in Settings → Notifications):
 //   reminders: the nightly ritual + "finish Diya Lock" nudges (high, heads-up)
-//   plan:      "Now: <task>" pings from last night's plan
+//   plan:      "Now: <task>" pings from last night's plan, and reminders jotted during the day
+//   water:     drink-water reminders (own channel so it can be muted without muting the rest)
 const ACCENT = '#FFB22C';
 const NIGHTS_AHEAD = 7;
 let setupDone = false;
@@ -47,7 +48,95 @@ export async function setupNotifications() {
       lockscreenVisibility: N.AndroidNotificationVisibility.PRIVATE,
       showBadge: false,
     }).catch(() => {});
+    await N.setNotificationChannelAsync('water', {
+      name: 'Water reminders',
+      description: 'A glass of water through the day. Stops once you reach your goal.',
+      importance: N.AndroidImportance.DEFAULT,
+      lightColor: '#5BC0F8',
+      vibrationPattern: [0, 90],
+      lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
+      showBadge: false,
+    }).catch(() => {});
   }
+  // "Drank a glass" button on water reminders
+  await N.setNotificationCategoryAsync('water', [
+    { identifier: 'drank', buttonTitle: '💧 Drank a glass', options: { opensAppToForeground: true } },
+    { identifier: 'later', buttonTitle: 'Later', options: { opensAppToForeground: false } },
+  ]).catch(() => {});
+}
+
+// ───────────────────────── are notifications on? ─────────────────────────
+export type NotifyState =
+  | { kind: 'on' }
+  /** never asked, or Android will still show its "Allow" dialog */
+  | { kind: 'ask' }
+  /** turned off for Diya: only the settings page can turn them on */
+  | { kind: 'blocked' }
+  /** Diya allowed, but a channel the user relies on was switched off */
+  | { kind: 'muted'; channel: string; name: string };
+
+const KEY_CHANNELS: [string, string][] = [
+  ['reminders', 'Nightly diya reminder'],
+  ['plan', 'Plan alerts'],
+  ['water', 'Water reminders'],
+];
+
+export async function notifyState(): Promise<NotifyState> {
+  if (isWeb) return { kind: 'on' };
+  const N = await notif();
+  const p = await N.getPermissionsAsync().catch(() => null);
+  if (!p) return { kind: 'on' };
+  if (!p.granted) return p.canAskAgain ? { kind: 'ask' } : { kind: 'blocked' };
+  if (Platform.OS === 'android') {
+    const { useStore } = await import('./store');
+    const st = useStore.getState();
+    for (const [id, name] of KEY_CHANNELS) {
+      if (id === 'water' && !st.water.on) continue;
+      if (id === 'reminders' && !st.reminder) continue;
+      const ch = await N.getNotificationChannelAsync(id).catch(() => null);
+      if (ch && ch.importance === N.AndroidImportance.NONE) return { kind: 'muted', channel: id, name };
+    }
+  }
+  return { kind: 'on' };
+}
+
+/** Diya's own notification page in Android settings (or one channel's page); app settings as fallback. */
+export async function openNotificationSettings(channel?: string) {
+  if (isWeb) return;
+  if (Platform.OS === 'android') {
+    const { applicationId } = await import('expo-application');
+    const pkg = applicationId ?? 'app.diya.diary';
+    try {
+      if (channel)
+        await Linking.sendIntent('android.settings.CHANNEL_NOTIFICATION_SETTINGS', [
+          { key: 'android.provider.extra.APP_PACKAGE', value: pkg },
+          { key: 'android.provider.extra.CHANNEL_ID', value: channel },
+        ]);
+      else await Linking.sendIntent('android.settings.APP_NOTIFICATION_SETTINGS', [{ key: 'android.provider.extra.APP_PACKAGE', value: pkg }]);
+      return;
+    } catch {}
+  }
+  await Linking.openSettings().catch(() => {});
+}
+
+/**
+ * One tap "turn reminders on": the system dialog when Android still allows it,
+ * otherwise Diya's notification settings. Returns true when they're on right away.
+ */
+export async function turnOnNotifications(): Promise<boolean> {
+  const st = await notifyState();
+  if (st.kind === 'on') return true;
+  if (st.kind === 'ask') {
+    const ok = await ensureNotificationPermission(true);
+    if (ok) {
+      syncNotifications().catch(() => {});
+      return true;
+    }
+    if ((await notifyState()).kind === 'ask') return false; // "Don't allow" once: Android asks again later
+  }
+  const now = await notifyState();
+  await openNotificationSettings(now.kind === 'muted' ? now.channel : undefined);
+  return false;
 }
 
 /** Ask for notification permission (Android 13+ / iOS). Returns whether we may notify. */
@@ -88,6 +177,7 @@ export async function syncNotifications(opts: { ask?: boolean } = {}) {
   await N.cancelScheduledNotificationAsync('nightly').catch(() => {}); // old daily trigger from v0.1
   await cancelPrefix('nightly-');
   await cancelPrefix('locksetup-');
+  await syncWater();
 
   const health = lockHealth(lockSupported ? !!native?.isServiceEnabled() : false);
   const today = core.ritualDay(new Date(), s.lock.dayStartMinute);
@@ -135,6 +225,34 @@ export async function syncNotifications(opts: { ask?: boolean } = {}) {
   }
 }
 
+const WATER_DAYS_AHEAD = 4;
+
+/** Water reminders for the next few days; today's skip once the goal is met or right after a glass. */
+async function syncWater() {
+  const [{ useStore }, core] = await Promise.all([import('./store'), import('@diya/core')]);
+  const s = useStore.getState();
+  const N = await notif();
+  await cancelPrefix('water-');
+  if (!s.water.on) return;
+  const today = core.dayKey();
+  const slots = core.waterSlots(s.water);
+  for (let i = 0; i < WATER_DAYS_AHEAD; i++) {
+    const day = core.addDays(today, i);
+    const glasses = s.waterLog[day] ?? [];
+    const list = i === 0 ? core.waterSlotsLeft(s.water, glasses, Date.now()) : slots;
+    for (const m of list) {
+      const when = at(day, m);
+      if (when.getTime() <= Date.now() + 30_000) continue;
+      const msg = core.waterMessage(s.water, slots.indexOf(m) + i, i === 0 ? glasses.length : undefined);
+      await N.scheduleNotificationAsync({
+        identifier: `water-${day}-${m}`,
+        content: { ...msg, data: { url: '/water', day }, color: '#5BC0F8', categoryIdentifier: 'water' },
+        trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: when, channelId: 'water' },
+      });
+    }
+  }
+}
+
 /** Keep notifications in step with the diary: call once after hydration. Returns an unsubscribe. */
 export function startNotificationSync(subscribe: (fn: (s: any, p: any) => void) => () => void) {
   if (isWeb) return () => {};
@@ -145,7 +263,7 @@ export function startNotificationSync(subscribe: (fn: (s: any, p: any) => void) 
   };
   later();
   const un = subscribe((s, p) => {
-    if (s.reminder !== p.reminder || s.lock !== p.lock || s.ritualDays !== p.ritualDays || s.name !== p.name || s.onboarded !== p.onboarded) later();
+    if (s.water !== p.water || s.waterLog !== p.waterLog || s.reminder !== p.reminder || s.lock !== p.lock || s.ritualDays !== p.ritualDays || s.name !== p.name || s.onboarded !== p.onboarded) later();
   });
   return () => {
     clearTimeout(t);
@@ -193,6 +311,18 @@ export function startNotificationRouting(go: (url: string) => void) {
   const handle = (r: any) => {
     const id = r?.notification?.request?.identifier;
     const url = r?.notification?.request?.content?.data?.url;
+    const action = r?.actionIdentifier;
+    if (action === 'drank' || action === 'later') {
+      if (id && seen.has(id)) return;
+      if (id) seen.add(id);
+      notif().then((N) => id && N.dismissNotificationAsync(id).catch(() => {}));
+      if (action === 'drank')
+        Promise.all([import('./store'), import('@diya/core')]).then(([{ useStore }, core]) => {
+          useStore.getState().drinkWater(core.dayKey());
+          haptic.success();
+        });
+      return;
+    }
     if (!url || typeof url !== 'string' || (id && seen.has(id))) return;
     if (id) seen.add(id);
     go(url);
@@ -216,4 +346,27 @@ export async function biometricUnlock(): Promise<boolean> {
   if (!has || !enrolled) return true; // nothing to check against: let the user in
   const r = await LA.authenticateAsync({ promptMessage: 'Unlock your diary' });
   return r.success;
+}
+
+/** A reminder jotted during the day ("call the bank at 4") → one notification at that time. */
+export async function scheduleNoteReminder(n: { id: string; text: string; day: string; remindMinute?: number }): Promise<'ok' | 'off' | 'skip'> {
+  if (isWeb || n.remindMinute === undefined) return 'skip';
+  const when = at(n.day, n.remindMinute);
+  if (when.getTime() <= Date.now() + 15_000) return 'skip';
+  if (!(await ensureNotificationPermission(true))) return 'off';
+  await setupNotifications();
+  const N = await notif();
+  await N.cancelScheduledNotificationAsync(`note-${n.id}`).catch(() => {});
+  await N.scheduleNotificationAsync({
+    identifier: `note-${n.id}`,
+    content: { title: n.text, body: 'Your reminder from Diya. Tap to tick it off.', data: { url: '/' }, color: ACCENT },
+    trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: when, channelId: 'plan' },
+  });
+  return 'ok';
+}
+
+export async function cancelNoteReminder(id: string) {
+  if (isWeb) return;
+  const N = await notif();
+  await N.cancelScheduledNotificationAsync(`note-${id}`).catch(() => {});
 }

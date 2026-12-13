@@ -9,6 +9,7 @@ import { C, F, MAX_W } from '@/theme';
 const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap, string]> = {
   index: ['flame', 'flame-outline', 'Today'],
   calendar: ['calendar', 'calendar-outline', 'Days'],
+  money: ['wallet', 'wallet-outline', 'Money'],
   report: ['bar-chart', 'bar-chart-outline', 'Week'],
   me: ['person-circle', 'person-circle-outline', 'Me'],
 };
@@ -64,7 +65,7 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   item: { flex: 1, alignItems: 'center', gap: 3 },
-  iconWrap: { width: 46, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  iconWrap: { width: 44, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   iconOn: { backgroundColor: 'rgba(255,178,44,0.14)' },
   lbl: { fontFamily: F.medium, fontSize: 11, color: C.dim },
 });

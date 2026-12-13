@@ -8,8 +8,26 @@ import { useVoice } from '@/lib/voice';
 import { C, F } from '@/theme';
 
 /** Round mic button with a pulsing ring while listening. Calls `onText` with each finished phrase. */
-export function VoiceButton({ onText, onPartial, size = 44, label }: { onText: (t: string) => void; onPartial?: (t: string) => void; size?: number; label?: string }) {
+export function VoiceButton({
+  onText,
+  onPartial,
+  size = 44,
+  label,
+  autoStart,
+}: {
+  onText: (t: string) => void;
+  onPartial?: (t: string) => void;
+  size?: number;
+  label?: string;
+  /** start listening as soon as it appears (e.g. opened from a mic shortcut) */
+  autoStart?: boolean;
+}) {
   const v = useVoice(onText);
+  useEffect(() => {
+    if (!autoStart) return;
+    const t = setTimeout(() => v.start(), 450);
+    return () => clearTimeout(t);
+  }, [autoStart]); // eslint-disable-line react-hooks/exhaustive-deps
   const pulse = useSharedValue(0);
 
   useEffect(() => {

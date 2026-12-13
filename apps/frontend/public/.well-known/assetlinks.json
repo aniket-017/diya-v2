@@ -4,7 +4,11 @@
     "target": {
       "namespace": "android_app",
       "package_name": "app.diya.diary",
-      "sha256_cert_fingerprints": ["REPLACE_WITH_PLAY_APP_SIGNING_SHA256 (Play Console → Test and release → App integrity)"]
+      "sha256_cert_fingerprints": [
+        "E0:45:E4:DB:63:67:57:2E:1A:50:77:F6:55:D3:6C:A2:26:85:8E:0B:F1:15:D2:E5:B9:D8:B6:21:E5:71:D6:7B",
+        "AA:3F:9D:B9:31:17:97:C0:F0:0C:27:05:75:5E:3B:FA:51:69:91:F3:BE:E0:E8:0D:D4:25:FB:58:20:9B:AF:E4",
+        "4E:F7:F1:10:3F:D2:7E:02:01:D8:65:AC:5C:21:5C:ED:25:97:1A:1F:E2:B4:70:17:02:BD:5B:B9:5A:3D:74:E8"
+      ]
     }
   }
 ]

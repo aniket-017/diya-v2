@@ -6,3 +6,5 @@ export * from './plan.ts';
 export * from './lock.ts';
 export * from './parse.ts';
 export * from './goals.ts';
+export * from './money.ts';
+export * from './water.ts';

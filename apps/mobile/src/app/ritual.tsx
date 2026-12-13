@@ -49,8 +49,11 @@ export default function Ritual() {
   const lastQuestion = useStore((s) => s.replies[addDays(t.today, -1)]?.question);
 
   const [step, setStep] = useState(0);
-  const [mood, setMood] = useState<Mood | null>(null);
-  const [text, setText] = useState('');
+  // a page started during the day (or written earlier) continues here
+  const todayEntry = useStore((s) => s.entries.find((e) => e.day === t.today));
+  const dayNotes = useStore((s) => s.notes).filter((n) => n.day === t.today && n.kind === 'note');
+  const [mood, setMood] = useState<Mood | null>(todayEntry?.mood ?? null);
+  const [text, setText] = useState(todayEntry?.text ?? '');
   const [tags, setTags] = useState<EntryTag[]>([]);
   const [carry, setCarry] = useState<string[]>([]);
   const [plan, setPlan] = useState<PlanInput[]>(() =>
@@ -212,6 +215,32 @@ export default function Ritual() {
                   />
                 </View>
               ) : null}
+              {dayNotes.length ? (
+                <View style={styles.fromDay}>
+                  <T v="caption" style={{ fontSize: 12, marginBottom: 6 }}>
+                    From your day · tap to add
+                  </T>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {dayNotes
+                      .filter((n) => !text.includes(n.text))
+                      .map((n) => (
+                        <Pressable
+                          key={n.id}
+                          onPress={() => {
+                            haptic.tap();
+                            setText((v) => (v.trim() ? `${v.trim()} ${n.text}` : n.text));
+                          }}
+                          style={styles.fromChip}
+                        >
+                          <Ionicons name="add" size={14} color={C.flame} />
+                          <T style={styles.fromTxt} numberOfLines={1}>
+                            {n.text}
+                          </T>
+                        </Pressable>
+                      ))}
+                  </View>
+                </View>
+              ) : null}
               <View style={styles.tags}>
                 {TAGS.map((tg) => {
                   const on = tags.includes(tg.key);
@@ -349,6 +378,9 @@ export default function Ritual() {
 }
 
 const styles = StyleSheet.create({
+  fromDay: { marginTop: 14 },
+  fromChip: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,178,44,0.1)', borderWidth: 1, borderColor: 'rgba(255,178,44,0.25)' },
+  fromTxt: { fontFamily: F.medium, fontSize: 13, color: C.text, flexShrink: 1 },
   root: { flex: 1, backgroundColor: C.night },
   top: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, width: '100%', maxWidth: MAX_W, alignSelf: 'center' },
   progress: { flex: 1, flexDirection: 'row', gap: 8 },

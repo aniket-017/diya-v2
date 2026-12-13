@@ -56,9 +56,9 @@ export function PhotoStrip({ photos, onAdd, onRemove }: { photos: string[]; onAd
 
   if (!photos.length) {
     return (
-      <Pressable onPress={add} style={styles.empty} accessibilityLabel="Add photos of today">
+      <Pressable onPress={add} style={styles.empty} accessibilityLabel="Add photos">
         <Ionicons name="images-outline" size={18} color={C.flame} />
-        <T style={styles.emptyTxt}>Add photos of today</T>
+        <T style={styles.emptyTxt}>Add photos of this day</T>
         <T v="caption" style={{ fontSize: 12 }}>
           optional
         </T>

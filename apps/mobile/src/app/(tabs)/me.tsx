@@ -9,7 +9,8 @@ import { activeGoals, minuteLabel } from '@diya/core';
 import { Card, Screen, T } from '@/components/ui';
 import { img } from '@/lib/assets';
 import { api, SITE_URL } from '@/lib/api';
-import { cancelReminder, haptic, scheduleReminder } from '@/lib/device';
+import { useNotifyState } from '@/components/notify-card';
+import { cancelReminder, haptic, scheduleReminder, turnOnNotifications } from '@/lib/device';
 import { useToday } from '@/lib/derived';
 import { deviceVoiceLang, voiceLangLabel } from '@/lib/languages';
 import { deleteAllPhotos } from '@/lib/photos';
@@ -22,6 +23,7 @@ export default function Me() {
   const t = useToday();
   // nightly reminder 15 minutes before the lock
   const reminderMin = s.lock.nightMinute - 15;
+  const { state: notify, refresh: refreshNotify } = useNotifyState();
   const [accountId, setAccountId] = useState<string | null>(null);
   useEffect(() => {
     api.accountId().then(setAccountId);
@@ -103,6 +105,25 @@ export default function Me() {
         <Row icon="alarm-outline" title="Nudge when a task starts" sub="At the time you planned">
           <Switch value={s.taskAlerts} onValueChange={s.setTaskAlerts} trackColor={{ true: C.flame, false: 'rgba(255,255,255,0.15)' }} thumbColor="#fff" />
         </Row>
+        <Row
+          icon="water-outline"
+          title="Water reminders"
+          sub={s.water.on ? `Every ${s.water.every % 60 ? `${Math.floor(s.water.every / 60)}½` : s.water.every / 60} h, ${minuteLabel(s.water.from)} – ${minuteLabel(s.water.to)} · goal ${s.water.goal}` : 'Off'}
+          onPress={() => router.push('/water')}
+          chevron
+        />
+        {notify && notify.kind !== 'on' ? (
+          <Row
+            icon="notifications-off-outline"
+            title={notify.kind === 'muted' ? `“${notify.name}” are muted` : 'Notifications are off'}
+            sub="Tap to turn them on. Reminders can’t reach you"
+            onPress={async () => {
+              await turnOnNotifications();
+              refreshNotify();
+            }}
+            chevron
+          />
+        ) : null}
       </Card>
 
       <T v="label" style={styles.section}>
